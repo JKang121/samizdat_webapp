@@ -1331,7 +1331,7 @@ box.style.display = box.style.display === "none" ? "block" : "none";
     }
   }
 
-    function injectPosterTheme() {
+      function injectPosterTheme() {
     const posterCss = [
       ":root { --bg-main:#EDE8DC; --bg-card:#F6F3EB; --bg-input:#FFFFFF; --border-red:#8C1D18; --border-sub:#C4BBAE; --accent-gold:#8C1D18; --text-main:#181818; --text-sub:#57524A; }",
       "body { background:var(--bg-main) !important; color:var(--text-main) !important; }",
@@ -1354,6 +1354,7 @@ box.style.display = box.style.display === "none" ? "block" : "none";
       ".log-item { background:#EDE8DC !important; border:1px solid #8C1D18 !important; color:#181818 !important; }",
       ".log-tag { color:#8C1D18 !important; }",
       ".chat-box { background:#E3DDD0 !important; border:1.5px solid #181818 !important; }",
+      ".msg-name { color:#57524A !important; } .msg-row.mine .msg-name { color:#8C1D18 !important; font-weight:700 !important; }",
       ".msg-bubble { background:#FFFFFF !important; color:#181818 !important; border:1.5px solid #181818 !important; }",
       ".msg-row.mine .msg-bubble { background:#8C1D18 !important; color:#EDE8DC !important; border:1.5px solid #181818 !important; }",
       "#floating-hud { background:#181818 !important; color:#EDE8DC !important; border:2px solid #8C1D18 !important; }",
@@ -1361,12 +1362,12 @@ box.style.display = box.style.display === "none" ? "block" : "none";
       "#pc-chat-sidebar { background:#E5DFD2 !important; border-left:2px solid #181818 !important; }",
       ".pc-room-item { background:#F6F3EB !important; border:1.5px solid #181818 !important; color:#181818 !important; }",
       ".pc-room-item.active { background:#8C1D18 !important; color:#EDE8DC !important; }",
-      "[style*='#fcd34d'] { color:#181818 !important; }",
-      ".btn-gold, .btn-red, .room-chip.active, .pc-room-item.active, .pc-room-item.active [style*='#fcd34d'] { color:#EDE8DC !important; }"
+      "[style*='#fcd34d'], [style*='252, 211, 77'], #total-char-count, #chat-room-title, .log-meta strong, .pc-room-item div { color:#181818 !important; }",
+      "#side-drawer [style*='#fcd34d'], #side-drawer [style*='252, 211, 77'], #floating-hud [style*='#fcd34d'], #floating-hud [style*='252, 211, 77'] { color:#EDE8DC !important; }",
+      ".btn-gold, .btn-red, .room-chip.active, .pc-room-item.active, .pc-room-item.active div, .pc-room-item.active [style*='252, 211, 77'] { color:#EDE8DC !important; }"
     ].join("\n");
     document.head.appendChild(el("style", { text: posterCss }));
   }
-
 
   injectStyles();
   injectMoreStyles();
