@@ -1,6 +1,6 @@
 (function() {
   // ★ 아래 두 줄에 본인의 Supabase Project URL과 anon public 키를 붙여넣으세요!
-  const SUPABASE_URL = "https://nlydlovtxwoqdgbiexyx.supabase.co/rest/v1/";
+  const SUPABASE_URL = "https://nlydlovtxwoqdgbiexyx.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_v5e5KaF2IcSs5aOhRocvFQ_chghQKEZ";
 
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
