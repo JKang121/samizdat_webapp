@@ -249,16 +249,17 @@
       el("div", { id: "prof2-modal-body", style: "font-size:13px; color:#ede0c8; white-space:pre-line; line-height:1.7;" })
     ]);
 
-    const drawer = el("aside", { id: "side-drawer" }, [
+        const drawer = el("aside", { id: "side-drawer" }, [
       el("div", { style: "font-weight:800; color:#ef4444; font-size:15px; padding-bottom:6px; border-bottom:1px solid #3f2e26;", text: "★ 1966 사미즈다트 메뉴" }),
       el("div", { style: "font-size:11px; color:#a8a29e;", text: "활동 중인 내 캐릭터" }),
       el("select", { id: "charSwitcher", style: "margin-bottom:2px; background:#291d18; color:#fcd34d; border-color:#92400e; font-weight:700;" }),
       el("button", { id: "btn-start-create-char", className: "btn btn-gold", style: "margin-bottom:4px;", text: "+ 새 캐릭터 추가 (양식 작성)" }),
-      el("button", { className: "drawer-item active", "data-view": "main", text: "🪪 메인 (캐릭터 카드 & 비밀메모)" }),
+      el("button", { className: "drawer-item active", "data-view": "main", text: "🪪 전체 동지 명부 (메인 카드)" }),
+      el("button", { className: "drawer-item", "data-view": "my-secret", text: "🔒 내 캐릭터 & 비밀 메모장" }),
       el("button", { className: "drawer-item", "data-view": "chat", text: "💬 지하 접선 채팅 (단체 · 1:1)" }),
       el("button", { className: "drawer-item", "data-view": "manuscript", text: "📜 사미즈다트 원고 게시판" }),
       el("button", { className: "drawer-item", "data-view": "profile", text: "📝 현재 캐릭터 프로필 수정/삭제" }),
-      el("button", { className: "drawer-item", "data-view": "notice", text: "📢 운영 공지 & KGB 이벤트 제어" }),
+      el("button", { className: "drawer-item", "data-view": "notice", text: "📢 운영 공지사항" }),
       el("button", { className: "drawer-item", "data-view": "noti", text: "🔔 수신함 (전보/알림)" }),
       el("button", { id: "btn-logout", className: "btn btn-dark", style: "margin-top:auto;", text: "로그아웃" }),
       el("button", { id: "btn-close-drawer", className: "btn btn-dark", text: "메뉴 닫기" })
@@ -269,11 +270,20 @@
       el("span", { id: "toast-body" })
     ]);
 
-    // 1) 메인 뷰: 카드형 프로필 (필명 비표시) + 비밀 메모장
+    // 1) 메인 뷰: 모든 동지들의 캐릭터 카드 목록 (누구나 프로필2 열람 가능)
     const viewMain = el("section", { id: "view-main", className: "view-page active" }, [
+      el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;" }, [
+        el("span", { style: "font-weight:800; color:#ef4444; font-size:15px;", text: "★ 모스크바 지하 출판 동지 명부" }),
+        el("span", { id: "total-char-count", style: "font-size:12px; color:#fcd34d;", text: "" })
+      ]),
+      el("div", { id: "all-chars-grid" })
+    ]);
+
+    // 1-2) 내 캐릭터 카드 & 비밀 메모장 전용 뷰
+    const viewMySecret = el("section", { id: "view-my-secret", className: "view-page" }, [
       el("div", { className: "id-card" }, [
         el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;" }, [
-          el("span", { className: "id-stamp", text: "MOSCOW UNDERGROUND PRESS · 1966" }),
+          el("span", { className: "id-stamp", text: "MY ACTIVE DOSSIER · 1966" }),
           el("button", { id: "btn-view-prof2", className: "btn btn-gold", style: "padding:3px 8px; font-size:11px;", text: "📖 프로필2 (소설)" })
         ]),
         el("div", { className: "id-card-top" }, [
@@ -300,25 +310,29 @@
       ])
     ]);
 
+
   //PT7
         // 모바일 + PC 우측 고정 채팅 목록(카톡 스타일) 반응형 스타일
-    document.head.appendChild(el("style", { text: [
+        document.head.appendChild(el("style", { text: [
       "html, body { max-width:100vw; overflow-x:hidden; -webkit-text-size-adjust:100%; }",
       "body { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }",
       "input, textarea, select { font-size:16px !important; }",
+      "#view-auth { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px; margin:0 auto !important; }",
       "#floating-hud { bottom:calc(12px + env(safe-area-inset-bottom)); max-width:calc(100vw - 24px); }",
       ".chat-box { height:min(52vh, 380px); }",
       ".room-chip { padding:6px 10px; border-radius:16px; font-size:12px; font-weight:700; border:1px solid #57534e; background:#1a1412; color:#d6d3d1; cursor:pointer; white-space:nowrap; }",
       ".room-chip.active { background:#991b1b; border-color:#ef4444; color:#fcd34d; }",
       "#pc-chat-sidebar { display:none; }",
       "@media (min-width: 960px) {",
-      "  .container { margin-right: 330px; margin-left: auto; max-width: 600px; }",
+      "  .main-stage { width: calc(100vw - 310px); display: flex; justify-content: center; }",
+      "  .container { width: 100%; max-width: 620px; margin: 0 auto; }",
       "  #pc-chat-sidebar { display:flex; flex-direction:column; position:fixed; top:54px; right:0; width:310px; height:calc(100vh - 54px); background:#181210; border-left:2px solid #991b1b; padding:12px; z-index:190; overflow-y:auto; }",
-      "  .pc-room-item { display:flex; align-items:center; gap:10px; padding:10px; border-radius:8px; background:#221916; border:1px solid #3f2e26; margin-bottom:8px; cursor:pointer; transition:0.15s; }",
+      "  .pc-room-item { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:8px; background:#221916; border:1px solid #3f2e26; margin-bottom:7px; cursor:pointer; transition:0.15s; }",
       "  .pc-room-item:hover, .pc-room-item.active { border-color:#ef4444; background:#2e1614; }",
-      "  .pc-room-icon { width:38px; height:38px; border-radius:14px; background:#3b1815; border:1px solid #92400e; display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }",
+      "  .pc-room-icon { width:36px; height:36px; border-radius:12px; background:#3b1815; border:1px solid #92400e; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; object-fit:cover; }",
       "}"
     ].join("\n") }));
+
 
     // 2) 캐릭터 양식 (필명 수정/작성 칸 포함 + 키워드 + 사상 필수 + 프로필2 + 삭제)
     const viewProfile = el("section", { id: "view-profile", className: "view-page" }, [
@@ -420,23 +434,22 @@
     ]);
 
        // PC 전용 우측 고정 카카오톡 스타일 채팅 목록 사이드바
+        // PC 전용 우측 고정 카카오톡 스타일 채팅 목록 사이드바 (드롭다운 제거, 전체 채널 쭉 나열)
     const pcChatSidebar = el("aside", { id: "pc-chat-sidebar" }, [
       el("div", { style: "font-weight:800; color:#ef4444; font-size:14px; padding-bottom:8px; margin-bottom:10px; border-bottom:1px solid #3f2e26; display:flex; justify-content:space-between; align-items:center;" }, [
         el("span", { text: "💬 접선 채팅 채널" }),
-        el("span", { style: "font-size:11px; color:#a8a29e;", text: "PC 빠른 이동" })
-      ]),
-      el("div", { style: "display:flex; gap:4px; margin-bottom:10px;" }, [
-        el("select", { id: "pc-dm-target-select", style: "margin:0; flex:1; font-size:12px !important; padding:5px;" }),
-        el("button", { id: "btn-pc-create-dm", className: "btn btn-gold", style: "padding:5px 8px; font-size:11px; white-space:nowrap;", text: "+ 1:1" })
+        el("span", { style: "font-size:11px; color:#a8a29e;", text: "클릭하여 입장" })
       ]),
       el("div", { id: "pc-chat-room-list" })
     ]);
 
-    const container = el("div", { className: "container" }, [viewMain, viewProfile, viewChat, viewManuscript, viewNotice, viewNoti]);
+    const container = el("div", { className: "container" }, [viewMain, viewMySecret, viewProfile, viewChat, viewManuscript, viewNotice, viewNoti]);
+    const mainStage = el("div", { className: "main-stage" }, [container]);
     const floatingHud = el("div", { id: "floating-hud" });
-    appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, container, pcChatSidebar, floatingHud);
+    appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, mainStage, pcChatSidebar, floatingHud);
     document.body.append(viewAuth, appShell);
   }
+
 
  //PT9
    function getCurChar() {
@@ -615,6 +628,42 @@
     sel.textContent = "";
     state.myChars.forEach(ch => sel.appendChild(el("option", { value: ch.id, selected: c && ch.id === c.id, text: ch.name })));
 
+        // 1) 메인 전체 동지 카드 목록 렌더링
+    document.getElementById("total-char-count").textContent = "등록 동지 " + state.allChars.length + "명";
+    const allGrid = document.getElementById("all-chars-grid");
+    allGrid.textContent = "";
+    state.allChars.forEach(ch => {
+      const pWrap = ch.photo
+        ? el("img", { src: ch.photo, className: "id-photo" })
+        : el("div", { className: "id-photo", text: "사진\n미등록" });
+      const isMine = ch.user_id === state.user.id;
+      allGrid.appendChild(el("div", { className: "id-card", style: isMine ? "border-color:#fcd34d;" : "" }, [
+        el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;" }, [
+          el("span", { className: "id-stamp", text: isMine ? "★ MY COMRADE · 1966" : "MOSCOW PRESS · 1966" }),
+          el("button", {
+            className: "btn btn-gold", style: "padding:3px 8px; font-size:11px;", text: "📖 프로필2 (소설)",
+            onclick: () => {
+              document.getElementById("prof2-modal-title").textContent = "📖 " + ch.name + " — 프로필 2 (서사)";
+              document.getElementById("prof2-modal-body").textContent = ch.profile2 || "아직 작성된 소설식 프로필(프로필 2)이 없습니다.";
+              document.getElementById("modal-backdrop").style.display = "block";
+              document.getElementById("prof2-modal").style.display = "block";
+            }
+          })
+        ]),
+        el("div", { className: "id-card-top" }, [
+          pWrap,
+          el("div", { className: "id-info" }, [
+            el("div", { className: "id-name", text: ch.name }),
+            el("div", { className: "id-meta-row", text: "표면적 직업: " + (ch.role || "미기재") }),
+            el("div", { className: "id-meta-row", text: "키워드: " + (ch.keywords || "미기재") }),
+            el("div", { className: "id-meta-row", text: "소지품: " + (ch.items || "미기재") })
+          ])
+        ]),
+        el("div", { className: "id-bio", text: ch.bio || "등록된 세부 설정 및 사상이 없습니다." })
+      ]));
+    });
+
+    // 2) 내 캐릭터 & 비밀 메모장 전용 뷰 렌더링
     if (c) {
       const photoWrap = document.getElementById("card-photo-wrap");
       photoWrap.textContent = "";
@@ -628,6 +677,7 @@
       document.getElementById("card-bio").textContent = c.bio || "등록된 세부 설정 및 사상이 없습니다.";
       document.getElementById("memo-header-title").textContent = c.name + "의 비밀 메모장";
     }
+
 
     const memoList = document.getElementById("memo-log-list");
     memoList.textContent = "";
@@ -655,33 +705,51 @@
       dmSel.appendChild(el("option", { value: ch.id, text: ch.name + " (" + (ch.role || "동지") + ")" }));
     });
         // PC 우측 고정 채팅 목록 및 1:1 대상 셀렉트 렌더링
-    const pcDmSel = document.getElementById("pc-dm-target-select");
+        // PC 우측 고정 채팅 목록 (단체방 + 1:1 방 + 새 1:1 상대 목록 일렬 배치)
     const pcRoomList = document.getElementById("pc-chat-room-list");
-    if (pcDmSel && pcRoomList) {
-      pcDmSel.textContent = "";
-      state.allChars.filter(ch => !c || ch.id !== c.id).forEach(ch => {
-        pcDmSel.appendChild(el("option", { value: ch.id, text: ch.name }));
-      });
-
+    if (pcRoomList) {
       pcRoomList.textContent = "";
       state.rooms.forEach(r => {
         const isAct = r.id === state.currentRoomId;
         pcRoomList.appendChild(el("div", {
           className: "pc-room-item" + (isAct ? " active" : ""),
-          onclick: async () => {
-            state.currentRoomId = r.id;
-            switchView("chat");
-            await syncAllData();
-          }
+          onclick: async () => { state.currentRoomId = r.id; switchView("chat"); await syncAllData(); }
         }, [
           el("div", { className: "pc-room-icon", text: r.room_type === "dm" ? "🔒" : "📢" }),
           el("div", { style: "flex:1; overflow:hidden;" }, [
             el("div", { style: "font-weight:700; font-size:13px; color:#f5ebd6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;", text: r.title }),
-            el("div", { style: "font-size:11px; color:#a8a29e;", text: r.room_type === "dm" ? "1:1 밀담방 (열람 가능)" : "전체 동지 단체 채널" })
+            el("div", { style: "font-size:11px; color:#a8a29e;", text: r.room_type === "dm" ? "1:1 밀담 채널" : "전체 동지 단체방" })
           ])
         ]));
       });
+
+      // 다른 캐릭터와 바로 1:1 밀담 개설 버튼 목록
+      const others = state.allChars.filter(ch => !c || ch.id !== c.id);
+      if (others.length > 0) {
+        pcRoomList.appendChild(el("div", { style: "font-size:11px; color:#a8a29e; margin:10px 0 6px; padding-top:8px; border-top:1px dashed #3f2e26;", text: "동지 선택하여 새 1:1 밀담 시작" }));
+        others.forEach(ch => {
+          const icon = ch.photo
+            ? el("img", { src: ch.photo, className: "pc-room-icon" })
+            : el("div", { className: "pc-room-icon", text: ch.name.slice(0, 1) });
+          pcRoomList.appendChild(el("div", {
+            className: "pc-room-item",
+            onclick: async () => {
+              if (!c) return;
+              const title = c.name + " ↔ " + ch.name + " 밀담";
+              const { data: room } = await sb.from("chat_rooms").insert({ room_type: "dm", title: title, char1_id: c.id, char2_id: ch.id }).select().single();
+              if (room) { state.currentRoomId = room.id; switchView("chat"); await syncAllData(); }
+            }
+          }, [
+            icon,
+            el("div", { style: "flex:1; overflow:hidden;" }, [
+              el("div", { style: "font-weight:700; font-size:13px; color:#fcd34d;", text: ch.name }),
+              el("div", { style: "font-size:11px; color:#a8a29e;", text: (ch.role || "동지") + " · 1:1 대화 열기" })
+            ])
+          ]));
+        });
+      }
     }
+
 
     const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
     document.getElementById("chat-room-title").textContent = curRoom ? ("현재 채널: " + curRoom.title) : "";
@@ -1009,7 +1077,7 @@ document.getElementById("view-auth").style.display = "none";
 document.getElementById("app-shell").style.display = "block";
 syncAllData();
 } else {
-document.getElementById("view-auth").style.display = "block";
+document.getElementById("view-auth").style.display = "flex";
 document.getElementById("app-shell").style.display = "none";
 }
 })();
