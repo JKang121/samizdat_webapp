@@ -469,6 +469,16 @@
     document.body.append(viewAuth, appShell);
   }
 
+    // 1:1 밀담방 개설 시 장소·시간 배경 입력 모달
+    const dmModal = el("div", { id: "dm-create-modal", style: "position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:calc(100% - 28px); max-width:400px; background:#F6F3EB; border:2px solid #8C1D18; border-radius:8px; padding:16px; z-index:303; display:none; color:#181818;" }, [
+      el("div", { className: "card-title" }, [
+        el("span", { id: "dm-modal-title", text: "🔒 1:1 밀담 채널 개설" }),
+        el("button", { id: "btn-close-dm-modal", className: "btn btn-dark", style: "padding:2px 8px; font-size:11px;", text: "닫기" })
+      ]),
+      el("label", { className: "field-lbl", text: "장소 및 시간 배경 (선택 입력)" }),
+      el("input", { id: "dm-scene-input", type: "text", placeholder: "예: 자정 무렵, 레닌그라드 역 대합실 구석" }),
+      el("button", { id: "btn-confirm-dm", className: "btn btn-red", style: "width:100%;", text: "밀담방 열기" })
+    ]);
 
  //PT9
    function getCurChar() {
