@@ -113,7 +113,20 @@
     const kst = new Date(utcMs + (9 * 3600000));
     return (kst.getFullYear() - 60) + "년 " + (kst.getMonth() + 1) + "월 " + kst.getDate() + "일";
   }
+function getWorldYearKST() {
+    const now = new Date();
+    const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+    const kst = new Date(utcMs + (9 * 3600000));
+    return kst.getFullYear() - 60;
+  }
 
+  function calcKoreanAge(birthYear) {
+    const y = parseInt(birthYear, 10);
+    if (!y || y < 1850 || y > 2000) return "연령 미상";
+    const age = getWorldYearKST() - y + 1;
+    return y + "년생 (만/한국식 " + age + "세)";
+  }
+  
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
     if (attrs) {
@@ -288,6 +301,7 @@
           el("div", { id: "card-photo-wrap" }),
           el("div", { className: "id-info" }, [
             el("div", { id: "card-name", className: "id-name" }),
+            el("div", { id: "card-age", className: "id-meta-row" }),
             el("div", { id: "card-role", className: "id-meta-row" }),
             el("div", { id: "card-keywords", className: "id-meta-row" }),
             el("div", { id: "card-items", className: "id-meta-row" })
@@ -348,6 +362,9 @@
         el("input", { id: "prof-penname", type: "text", placeholder: "예: 까마귀, 북방의 시인" }),
         el("label", { className: "field-lbl", text: "• 이름" }),
         el("input", { id: "prof-name", type: "text", placeholder: "예: 아르카디" }),
+        el("label", { className: "field-lbl", text: "• 출생연도 (4자리 숫자 · 한국식 나이 자동 계산)" }),
+        el("input", { id: "prof-birth-year", type: "number", placeholder: "예: 1938 (1966년 기준 29세로 자동 표기)" }),
+
         el("label", { className: "field-lbl", text: "• 표면적 직업" }),
         el("input", { id: "prof-role", type: "text", placeholder: "예: 국립 인쇄소 야간 식자공" }),
         el("label", { className: "field-lbl", text: "• 캐릭터 키워드" }),
@@ -609,6 +626,7 @@
     document.getElementById("prof-photo-input").value = "";
     state.tempPhoto = c ? (c.photo || "") : "";
     document.getElementById("prof-name").value = c ? (c.name || "") : "";
+    document.getElementById("prof-birth-year").value = c && c.birth_year ? c.birth_year : "";
     document.getElementById("prof-role").value = c ? (c.role || "") : "";
     document.getElementById("prof-penname").value = c ? (c.pen_name || "") : "";
     document.getElementById("prof-keywords").value = c ? (c.keywords || "") : "";
@@ -703,6 +721,7 @@
           pWrap,
           el("div", { className: "id-info" }, [
             el("div", { className: "id-name", text: ch.name }),
+            el("div", { className: "id-meta-row", text: "생년 나이: " + calcKoreanAge(ch.birth_year) }),
             el("div", { className: "id-meta-row", text: "직업: " + (ch.role || "미기재") }),
             el("div", { className: "id-meta-row", text: "키워드: " + (ch.keywords || "미기재") }),
             el("div", { className: "id-meta-row", text: "소지품: " + (ch.items || "미기재") })
@@ -720,6 +739,7 @@
       else photoWrap.appendChild(el("div", { className: "id-photo", text: "사진\n미등록" }));
 
       document.getElementById("card-name").textContent = c.name;
+      document.getElementById("card-age").textContent = "생년 나이: " + calcKoreanAge(c.birth_year);
       document.getElementById("card-role").textContent = "직업: " + (c.role || "미기재");
       document.getElementById("card-keywords").textContent = "키워드: " + (c.keywords || "미기재");
       document.getElementById("card-items").textContent = "소지품: " + (c.items || "미기재");
@@ -1117,8 +1137,9 @@
       if (!penName) return alert("이 캐릭터의 지하 출판 필명을 입력하세요.");
       if (!name) return alert("이름 / 암호명을 입력하세요.");
       if (!bio) return alert("기타 설정(사상 포함)을 반드시 작성하세요.");
+      const birthRaw = document.getElementById("prof-birth-year").value.trim();
       const payload = {
-        pen_name: penName, name: name, role: document.getElementById("prof-role").value.trim(),
+        pen_name: penName, name: name, birth_year: birthRaw ? parseInt(birthRaw, 10) : null, role: document.getElementById("prof-role").value.trim(),
         keywords: document.getElementById("prof-keywords").value.trim(), items: document.getElementById("prof-items").value.trim(),
         bio: bio, profile2: document.getElementById("prof-profile2").value.trim(), photo: state.tempPhoto
       };
@@ -1310,7 +1331,7 @@ box.style.display = box.style.display === "none" ? "block" : "none";
     }
   }
 
-  function injectPosterTheme() {
+    function injectPosterTheme() {
     const posterCss = [
       ":root { --bg-main:#EDE8DC; --bg-card:#F6F3EB; --bg-input:#FFFFFF; --border-red:#8C1D18; --border-sub:#C4BBAE; --accent-gold:#8C1D18; --text-main:#181818; --text-sub:#57524A; }",
       "body { background:var(--bg-main) !important; color:var(--text-main) !important; }",
@@ -1339,10 +1360,13 @@ box.style.display = box.style.display === "none" ? "block" : "none";
       ".hud-banner { background:#262626 !important; color:#EDE8DC !important; border-left:3px solid #8C1D18 !important; }",
       "#pc-chat-sidebar { background:#E5DFD2 !important; border-left:2px solid #181818 !important; }",
       ".pc-room-item { background:#F6F3EB !important; border:1.5px solid #181818 !important; color:#181818 !important; }",
-      ".pc-room-item.active { background:#8C1D18 !important; color:#EDE8DC !important; }"
+      ".pc-room-item.active { background:#8C1D18 !important; color:#EDE8DC !important; }",
+      "[style*='#fcd34d'] { color:#181818 !important; }",
+      ".btn-gold, .btn-red, .room-chip.active, .pc-room-item.active, .pc-room-item.active [style*='#fcd34d'] { color:#EDE8DC !important; }"
     ].join("\n");
     document.head.appendChild(el("style", { text: posterCss }));
   }
+
 
   injectStyles();
   injectMoreStyles();
