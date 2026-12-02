@@ -102,7 +102,7 @@
     myChars: [], allChars: [], currentCharId: null,
     memos: [], notices: [], notifications: [],
     rooms: [], currentRoomId: null, messages: [],
-    manuscripts: [], worldEvent: null,
+    manuscripts: [], letters: [], worldEvent: null,
     hudExpanded: false, dmExpanded: false, formMode: "edit", tempPhoto: ""
   };
 
@@ -220,7 +220,7 @@
     const appShell = el("div", { id: "app-shell", style: "display:none;" });
 
     const kgbBar = el("div", { id: "kgb-alert-bar" }, [
-      el("span", { id: "kgb-alert-text", text: "🚨 [긴급] KGB 야간 불시 수색 발령!" }),
+      el("span", { id: "kgb-alert-text", text: "KGB 야간 불시 수색!" }),
       el("button", { id: "btn-kgb-defend", className: "btn btn-gold", style: "padding:3px 8px; font-size:11px;", text: "원고 은닉(잉크-15%)" })
     ]);
 
@@ -252,8 +252,8 @@
       el("div", { style: "font-size:11px; color:#a8a29e;", text: "활동 중인 내 캐릭터" }),
       el("select", { id: "charSwitcher", style: "margin-bottom:2px; background:#291d18; color:#fcd34d; border-color:#92400e; font-weight:700;" }),
       el("button", { id: "btn-start-create-char", className: "btn btn-gold", style: "margin-bottom:4px;", text: "+ 새 캐릭터 추가 (양식 작성)" }),
-      el("button", { className: "drawer-item active", "data-view": "main", text: "🪪 전체 동지 명부 (메인 카드)" }),
-      el("button", { className: "drawer-item", "data-view": "my-secret", text: "🔒 내 캐릭터 & 비밀 메모장" }),
+      el("button", { className: "drawer-item active", "data-view": "main", text: "🪪 전체 동지 명부" }),
+      el("button", { className: "drawer-item", "data-view": "my-secret", text: "🔒 내 프로필 & 비밀 메모" }),
       el("button", { className: "drawer-item", "data-view": "chat", text: "💬 지하 접선 채팅 (단체 · 1:1)" }),
       el("button", { className: "drawer-item", "data-view": "manuscript", text: "📜 사미즈다트 원고 게시판" }),
       el("button", { className: "drawer-item", "data-view": "profile", text: "📝 현재 캐릭터 프로필 수정/삭제" }),
@@ -346,8 +346,8 @@
         ]),
         el("label", { className: "field-lbl", style: "color:#fcd34d;", text: "• 지하 출판 필명 (원고 게시판 전용 · 프로필 카드 비공개) *" }),
         el("input", { id: "prof-penname", type: "text", placeholder: "예: 까마귀, 북방의 시인" }),
-        el("label", { className: "field-lbl", text: "• 이름 / 암호명 *" }),
-        el("input", { id: "prof-name", type: "text", placeholder: "예: 아르카디 (암호명: 까마귀)" }),
+        el("label", { className: "field-lbl", text: "• 이름" }),
+        el("input", { id: "prof-name", type: "text", placeholder: "예: 아르카디" }),
         el("label", { className: "field-lbl", text: "• 표면적 직업" }),
         el("input", { id: "prof-role", type: "text", placeholder: "예: 국립 인쇄소 야간 식자공" }),
         el("label", { className: "field-lbl", text: "• 캐릭터 키워드" }),
@@ -357,7 +357,7 @@
         el("label", { className: "field-lbl", style: "color:#fca5a5;", text: "• 기타 설정 (사상 필수 작성) *" }),
         el("textarea", { id: "prof-bio", placeholder: "캐릭터의 정치적·철학적 사상을 반드시 포함하여 자유롭게 기재해 주세요." }),
         el("div", { style: "border-top:1px solid #451a1a; margin:12px 0 8px; padding-top:10px;" }, [
-          el("label", { className: "field-lbl", style: "color:#fcd34d; font-size:12.5px;", text: "📖 프로필 2 (소설식 서사 프로필 — 카드 우상단 버튼으로 열람)" }),
+          el("label", { className: "field-lbl", style: "color:#fcd34d; font-size:12.5px;", text: "서사 (소설식 서사 프로필 — 카드 우상단 버튼으로 열람)" }),
           el("textarea", { id: "prof-profile2", style: "min-height:130px;", placeholder: "소설 문체로 작성한 캐릭터의 서사, 독백, 과거 장면 등을 자유롭게 기록하세요." })
         ]),
         el("button", { id: "btn-save-prof", className: "btn btn-red", style: "width:100%; padding:10px; margin-bottom:8px;", text: "양식 저장 및 등록 완료" }),
@@ -370,7 +370,7 @@
     const viewChat = el("section", { id: "view-chat", className: "view-page" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
-          el("span", { text: "💬 지하 접선 대화 채널" }),
+          el("span", { text: "지하 접선 대화 채널" }),
           el("span", { style: "font-size:11px; color:#fcd34d;", text: "대화 시 활동 자동 연동" })
         ]),
         el("div", { id: "chat-room-tabs", style: "display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; margin-bottom:8px;" }),
@@ -409,7 +409,7 @@
     const viewNotice = el("section", { id: "view-notice", className: "view-page" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
-          el("span", { text: "📢 1966 사미즈다트 공지사항" }),
+          el("span", { text: "1966 사미즈다트 공지사항" }),
           el("button", { id: "btn-toggle-notice-form", className: "btn btn-gold", style: "display:none; padding:3px 8px; font-size:11px;", text: "+ 공지 작성" })
         ]),
         el("div", { id: "notice-write-box", style: "display:none; border-bottom:1px solid #3f2e26; padding-bottom:10px; margin-bottom:10px;" }, [
@@ -421,22 +421,30 @@
       ])
     ]);
 
-    // 6) 알림함 뷰
+        // 6) 알림함 & 도착한 비밀 밀서함 뷰
     const viewNoti = el("section", { id: "view-noti", className: "view-page" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
-          el("span", { text: "🔔 수신된 전보 및 전체 알림" }),
+          el("span", { text: "원고 틈에 끼워 온 밀서함" }),
+          el("span", { style: "font-size:11px; color:#8C1D18;", text: "발송 후 5~10시간 뒤 도착" })
+        ]),
+        el("div", { id: "secret-letter-list" })
+      ]),
+      el("div", { className: "card card-red" }, [
+        el("div", { className: "card-title" }, [
+          el("span", { text: "수신된 전보 및 전체 알림" }),
           el("button", { id: "btn-read-all", className: "btn btn-dark", style: "padding:3px 8px; font-size:11px;", text: "모두 읽음" })
         ]),
         el("div", { id: "noti-list" })
       ])
     ]);
 
+
        // PC 전용 우측 고정 카카오톡 스타일 채팅 목록 사이드바
         // PC 전용 우측 고정 카카오톡 스타일 채팅 목록 사이드바 (드롭다운 제거, 전체 채널 쭉 나열)
     const pcChatSidebar = el("aside", { id: "pc-chat-sidebar" }, [
       el("div", { style: "font-weight:800; color:#ef4444; font-size:14px; padding-bottom:8px; margin-bottom:10px; border-bottom:1px solid #3f2e26; display:flex; justify-content:space-between; align-items:center;" }, [
-        el("span", { text: "💬 접선 채팅 채널" }),
+        el("span", { text: "접선 채팅 채널" }),
         el("span", { style: "font-size:11px; color:#a8a29e;", text: "클릭하여 입장" })
       ]),
       el("div", { id: "pc-chat-room-list" })
@@ -446,17 +454,18 @@
     const mainStage = el("div", { className: "main-stage" }, [container]);
     const floatingHud = el("div", { id: "floating-hud" });
          // 1:1 밀담방 개설 시 장소·시간 배경 입력 모달
-    const dmModal = el("div", { id: "dm-create-modal", style: "position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:calc(100% - 28px); max-width:400px; background:#1a1412; border:2px solid #991b1b; border-radius:8px; padding:16px; z-index:303; display:none;" }, [
+        // 밀서 전달 작성 모달
+    const letterModal = el("div", { id: "letter-create-modal", style: "position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:calc(100% - 28px); max-width:420px; background:#F6F3EB; border:2px solid #8C1D18; border-radius:8px; padding:16px; z-index:304; display:none; color:#181818;" }, [
       el("div", { className: "card-title" }, [
-        el("span", { id: "dm-modal-title", text: "🔒 1:1 밀담 채널 개설" }),
-        el("button", { id: "btn-close-dm-modal", className: "btn btn-dark", style: "padding:2px 8px; font-size:11px;", text: "닫기" })
+        el("span", { id: "letter-modal-title", text: "원고 사이 밀서 전달" }),
+        el("button", { id: "btn-close-letter-modal", className: "btn btn-dark", style: "padding:2px 8px; font-size:11px;", text: "닫기" })
       ]),
-      el("label", { className: "field-lbl", text: "장소 및 시간 배경 (선택 입력)" }),
-      el("input", { id: "dm-scene-input", type: "text", placeholder: "예: 자정 무렵, 레닌그라드 역 대합실 구석" }),
-      el("button", { id: "btn-confirm-dm", className: "btn btn-red", style: "width:100%;", text: "밀담방 열기" })
+      el("div", { style: "font-size:11.5px; color:#8C1D18; margin-bottom:8px; font-weight:700;", text: "※ 등사 원고 사이에 몰래 끼워 보냅니다. 리얼타임 5~10시간 뒤 도착합니다. KGB의 감시를 조심하세요." }),
+      el("textarea", { id: "letter-content-input", style: "min-height:120px;", placeholder: "은밀히 전달할 서사, 접선 지령, 암호문을 작성하세요..." }),
+      el("button", { id: "btn-confirm-letter", className: "btn btn-red", style: "width:100%;", text: "원고 틈에 끼워 발송 (난입 확률 +10%)" })
     ]);
 
-    appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, mainStage, pcChatSidebar, dmModal, floatingHud);
+    appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, mainStage, pcChatSidebar, dmModal, letterModal, floatingHud);
     document.body.append(viewAuth, appShell);
   }
 
@@ -537,6 +546,15 @@
 
     const { data: notis } = await sb.from("notifications").select("*").eq("user_id", state.user.id).order("created_at", { ascending: false });
     state.notifications = notis || [];
+        const { data: letters } = await sb.from("secret_letters").select("*").order("deliver_at", { ascending: false });
+    const nowIso = new Date().toISOString();
+    // 수신자인 경우 도착 시각(deliver_at)이 지난 밀서만 필터링
+    state.letters = (letters || []).filter(lt => lt.receiver_user_id === state.user.id && lt.deliver_at <= nowIso);
+
+    const unreadNoti = state.notifications.filter(n => !n.is_read).length;
+    const unopenedLetters = state.letters.filter(lt => !lt.is_opened).length;
+    triggerDeviceAlert("1966 사미즈다트", "확인하지 않은 전보 또는 밀서가 있습니다.", unreadNoti + unopenedLetters);
+
 
     renderAll();
   }
@@ -652,23 +670,30 @@
         : el("div", { className: "id-photo", text: "사진\n미등록" });
       const isMine = ch.user_id === state.user.id;
       allGrid.appendChild(el("div", { className: "id-card", style: isMine ? "border-color:#fcd34d;" : "" }, [
-        el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;" }, [
+                el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:4px;" }, [
           el("span", { className: "id-stamp", text: isMine ? "★ MY COMRADE · 1966" : "MOSCOW PRESS · 1966" }),
-          el("button", {
-            className: "btn btn-gold", style: "padding:3px 8px; font-size:11px;", text: "📖 프로필2 (소설)",
-            onclick: () => {
-              document.getElementById("prof2-modal-title").textContent = "📖 " + ch.name + " — 프로필 2 (서사)";
-              document.getElementById("prof2-modal-body").textContent = ch.profile2 || "아직 작성된 소설식 프로필(프로필 2)이 없습니다.";
-              document.getElementById("modal-backdrop").style.display = "block";
-              document.getElementById("prof2-modal").style.display = "block";
-            }
-          })
+          el("div", { style: "display:flex; gap:4px;" }, [
+            !isMine ? el("button", {
+              className: "btn btn-red", style: "padding:3px 7px; font-size:11px;", text: "밀서 전달",
+              onclick: () => openLetterModal(ch)
+            }) : null,
+            el("button", {
+              className: "btn btn-gold", style: "padding:3px 7px; font-size:11px;", text: "서사",
+              onclick: () => {
+                document.getElementById("prof2-modal-title").textContent = "📖 " + ch.name + " — 서사";
+                document.getElementById("prof2-modal-body").textContent = ch.profile2 || "아직 작성된 소설식 프로필이 없습니다.";
+                document.getElementById("modal-backdrop").style.display = "block";
+                document.getElementById("prof2-modal").style.display = "block";
+              }
+            })
+          ])
         ]),
+
         el("div", { className: "id-card-top" }, [
           pWrap,
           el("div", { className: "id-info" }, [
             el("div", { className: "id-name", text: ch.name }),
-            el("div", { className: "id-meta-row", text: "표면적 직업: " + (ch.role || "미기재") }),
+            el("div", { className: "id-meta-row", text: "직업: " + (ch.role || "미기재") }),
             el("div", { className: "id-meta-row", text: "키워드: " + (ch.keywords || "미기재") }),
             el("div", { className: "id-meta-row", text: "소지품: " + (ch.items || "미기재") })
           ])
@@ -685,7 +710,7 @@
       else photoWrap.appendChild(el("div", { className: "id-photo", text: "사진\n미등록" }));
 
       document.getElementById("card-name").textContent = c.name;
-      document.getElementById("card-role").textContent = "표면적 직업: " + (c.role || "미기재");
+      document.getElementById("card-role").textContent = "직업: " + (c.role || "미기재");
       document.getElementById("card-keywords").textContent = "키워드: " + (c.keywords || "미기재");
       document.getElementById("card-items").textContent = "소지품: " + (c.items || "미기재");
       document.getElementById("card-bio").textContent = c.bio || "등록된 세부 설정 및 사상이 없습니다.";
@@ -835,10 +860,45 @@
       ]));
     });
 
-    const unread = state.notifications.filter(n => !n.is_read).length;
+        // 도착한 비밀 밀서함 렌더링 (최초 개봉 시 확률적 먹줄 검열 후 영구 고정)
+    const letterList = document.getElementById("secret-letter-list");
+    if (letterList) {
+      letterList.textContent = "";
+      if (state.letters.length === 0) {
+        letterList.appendChild(el("div", { style: "color:#57524A; font-size:12.5px;", text: "도착한 비밀 밀서가 없습니다." }));
+      } else {
+        state.letters.forEach(lt => {
+          const itemBox = el("div", { className: "log-item", style: lt.is_opened ? "opacity:0.85;" : "border-width:2px;" }, [
+            el("div", { className: "log-meta" }, [
+              el("strong", { style: "color:#8C1D18;", text: "발신: " + lt.sender_name + " → 수신: " + lt.receiver_name }),
+              el("span", { text: fmtDate(lt.deliver_at) + " 도착" })
+            ])
+          ]);
+          if (!lt.is_opened) {
+            itemBox.appendChild(el("button", {
+              className: "btn btn-red", style: "width:100%; margin-top:4px;", text: "밀서 봉인 해제 및 열람",
+              onclick: async () => {
+                const censored = censorTextOnce(lt.original_content);
+                await sb.from("secret_letters").update({ is_opened: true, censored_content: censored }).eq("id", lt.id);
+                await syncAllData();
+              }
+            }));
+          } else {
+            itemBox.appendChild(el("div", {
+              style: "font-size:13px; white-space:pre-line; margin-top:6px; line-height:1.65; background:#FFFFFF; padding:8px; border:1px dashed #8C1D18;",
+              text: lt.censored_content || lt.original_content
+            }));
+          }
+          letterList.appendChild(itemBox);
+        });
+      }
+    }
+
+    const unread = state.notifications.filter(n => !n.is_read).length + state.letters.filter(lt => !lt.is_opened).length;
     const topBadge = document.getElementById("top-noti-badge");
     topBadge.textContent = unread;
     topBadge.style.display = unread > 0 ? "inline-block" : "none";
+
 
         const notiList = document.getElementById("noti-list");
     notiList.textContent = "";
@@ -886,12 +946,12 @@
   }
   async function flipRibbon(c) {
     if (c.ink > 0 || c.flipped_in_session) await updateCharField(c, { last_banner: "리본뒤집기는 잉크 0%일 때 세션당 1회만 가능합니다." });
-    else await updateCharField(c, { ink: 15, flipped_in_session: true, last_banner: "리본을 뒤집어 +15% 임시 확보!" });
+    else await updateCharField(c, { ink: 15, flipped_in_session: true, last_banner: "리본을 뒤집어 +15% 임시 확보" });
   }
   async function useCamo(c) {
     if (c.tickets <= 0) await updateCharField(c, { last_banner: "조달 티켓(1장)이 없습니다." });
     else if (Number(c.risk_mult) <= 0.5) await updateCharField(c, { last_banner: "이미 잠복위장 상태입니다." });
-    else await updateCharField(c, { tickets: c.tickets - 1, risk_mult: 0.5, last_banner: "[잠복위장 완료] 난입 확률 10%로 감소!" });
+    else await updateCharField(c, { tickets: c.tickets - 1, risk_mult: 0.5, last_banner: "[잠복위장 완료] 난입 확률 10%로 감소" });
   }
   async function doSupply(c, route) {
     const info = SUPPLY_ROUTES[route]; const now = Date.now();
@@ -968,6 +1028,7 @@
 
   function bindEvents() {
     document.getElementById("btn-login").onclick = async () => {
+      requestPushPermission();
       const { data, error } = await sb.auth.signInWithPassword({ email: formatLoginId(document.getElementById("auth-email").value), password: document.getElementById("auth-pw").value });
       if (error) return alert("로그인 실패: " + error.message);
       state.user = data.user;
@@ -976,6 +1037,7 @@
       await syncAllData();
     };
         document.getElementById("btn-signup").onclick = async () => {
+          requestPushPermission();
       const { data, error } = await sb.auth.signUp({ email: formatLoginId(document.getElementById("auth-email").value), password: document.getElementById("auth-pw").value });
       if (error) return alert("가입 실패: " + error.message);
       if (data && data.user && data.access_token) {
@@ -991,12 +1053,16 @@
     document.getElementById("btn-open-drawer").onclick = () => setDrawer(true);
     document.getElementById("btn-close-drawer").onclick = () => setDrawer(false);
     document.getElementById("drawer-backdrop").onclick = () => setDrawer(false);
-    document.getElementById("btn-open-noti").onclick = () => switchView("noti");
+        document.getElementById("btn-open-noti").onclick = () => {
+      requestPushPermission();
+      switchView("noti");
+    };
+
 
     document.getElementById("btn-view-prof2").onclick = () => {
       const c = getCurChar(); if (!c) return;
-      document.getElementById("prof2-modal-title").textContent = "📖 " + c.name + " — 프로필 2 (서사)";
-      document.getElementById("prof2-modal-body").textContent = c.profile2 || "아직 작성된 소설식 프로필(프로필 2)이 없습니다.";
+      document.getElementById("prof2-modal-title").textContent = "📖 " + c.name + " — 서사";
+      document.getElementById("prof2-modal-body").textContent = c.profile2 || "아직 작성된 소설식 프로필이 없습니다.";
       document.getElementById("modal-backdrop").style.display = "block";
       document.getElementById("prof2-modal").style.display = "block";
     };
@@ -1154,6 +1220,48 @@ box.style.display = box.style.display === "none" ? "block" : "none";
       document.getElementById("notice-write-box").style.display = "none";
       await syncAllData();
     };
+    let pendingLetterTarget = null;
+    window.openLetterModal = (targetChar) => {
+      const c = getCurChar();
+      if (!c) return alert("먼저 내 캐릭터를 선택하세요.");
+      pendingLetterTarget = targetChar;
+      document.getElementById("letter-modal-title").textContent = "✉️ " + c.name + " → " + targetChar.name + " 밀서";
+      document.getElementById("letter-content-input").value = "";
+      document.getElementById("modal-backdrop").style.display = "block";
+      document.getElementById("letter-create-modal").style.display = "block";
+    };
+
+    const closeLetterModal = () => {
+      document.getElementById("modal-backdrop").style.display = "none";
+      document.getElementById("letter-create-modal").style.display = "none";
+      pendingLetterTarget = null;
+    };
+    document.getElementById("btn-close-letter-modal").onclick = closeLetterModal;
+
+    document.getElementById("btn-confirm-letter").onclick = async () => {
+      const c = getCurChar();
+      const content = document.getElementById("letter-content-input").value.trim();
+      if (!c || !pendingLetterTarget || !content) return alert("밀서 내용을 입력하세요.");
+
+      // 5시간 ~ 10시간 사이 랜덤 지연 시각 계산
+      const delayHours = 5 + Math.random() * 5;
+      const deliverAt = new Date(Date.now() + delayHours * 3600000).toISOString();
+
+      const { error } = await sb.from("secret_letters").insert({
+        sender_user_id: state.user.id, sender_char_id: c.id, sender_name: c.name,
+        receiver_user_id: pendingLetterTarget.user_id, receiver_char_id: pendingLetterTarget.id, receiver_name: pendingLetterTarget.name,
+        original_content: content, deliver_at: deliverAt
+      });
+      if (error) return alert("밀서 발송 오류: " + error.message);
+
+      // 발송 캐릭터 KGB 난입 확률 +10% 증가 (BASE 0.25 기준 risk_mult +0.4)
+      const nextMult = Math.min(3.2, Number((Number(c.risk_mult || 1) + 0.4).toFixed(2)));
+      await updateCharField(c, { risk_mult: nextMult, last_banner: "[밀서 발송 완료] KGB 감시망 난입 확률이 +10% 상승했다." });
+      await pushLogAndNotify(c, "밀서 발송", pendingLetterTarget.name + "에게 원고 틈에 밀서를 끼워 보냈다. (약 " + delayHours.toFixed(1) + "시간 뒤 도착 예정 / 난입 확률 +10% 증가)");
+
+      closeLetterModal();
+      await syncAllData();
+    };
 
     document.getElementById("btn-read-all").onclick = async () => {
       if (!state.user) return;
@@ -1162,8 +1270,73 @@ box.style.display = box.style.display === "none" ? "block" : "none";
     };
   }
 
+    function censorTextOnce(rawText) {
+    return rawText.split(/(\s+)/).map(token => {
+      if (!token.trim()) return token;
+      if (Math.random() < 0.28) return "█".repeat(Math.max(2, token.length));
+      return token;
+    }).join("");
+  }
+
+  async function requestPushPermission() {
+    if ("Notification" in window && Notification.permission === "default") {
+      try { await Notification.requestPermission(); } catch (_) {}
+    }
+  }
+
+  function triggerDeviceAlert(title, body, unreadCount) {
+    if ("setAppBadge" in navigator) {
+      if (unreadCount > 0) navigator.setAppBadge(unreadCount).catch(() => {});
+      else navigator.clearAppBadge().catch(() => {});
+    }
+    if ("Notification" in window && Notification.permission === "granted") {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready.then(reg => {
+          reg.showNotification(title, { body: body, icon: "icon-192.png", badge: "icon-192.png" });
+        });
+      } else {
+        new Notification(title, { body: body, icon: "icon-192.png" });
+      }
+    }
+  }
+
+  function injectPosterTheme() {
+    const posterCss = [
+      ":root { --bg-main:#EDE8DC; --bg-card:#F6F3EB; --bg-input:#FFFFFF; --border-red:#8C1D18; --border-sub:#C4BBAE; --accent-gold:#8C1D18; --text-main:#181818; --text-sub:#57524A; }",
+      "body { background:var(--bg-main) !important; color:var(--text-main) !important; }",
+      ".top-bar { background:#181818 !important; border-bottom:3px solid #8C1D18 !important; }",
+      ".icon-btn, .world-date-main { color:#EDE8DC !important; } .world-date-sub { color:#D9534F !important; }",
+      "#side-drawer { background:#181818 !important; color:#EDE8DC !important; border-right:3px solid #8C1D18 !important; }",
+      ".drawer-item { background:#242424 !important; border-color:#3D3D3D !important; color:#EDE8DC !important; }",
+      ".drawer-item.active { background:#8C1D18 !important; border-color:#EDE8DC !important; color:#FFFFFF !important; }",
+      ".id-card { background:#F6F3EB !important; border:2px solid #181818 !important; box-shadow:4px 4px 0px #8C1D18 !important; }",
+      ".id-stamp { color:#8C1D18 !important; font-weight:900 !important; }",
+      ".id-name { color:#181818 !important; border-bottom:1.5px solid #8C1D18; display:inline-block; padding-bottom:1px; }",
+      ".id-meta-row { color:#2E2B26 !important; } .id-bio { color:#3D3932 !important; border-top-color:#B8AFA2 !important; }",
+      ".card { background:#F6F3EB !important; border:1.5px solid #181818 !important; box-shadow:3px 3px 0px #181818 !important; }",
+      ".card-red { border-color:#8C1D18 !important; box-shadow:3px 3px 0px #8C1D18 !important; }",
+      ".card-title { color:#8C1D18 !important; border-bottom:1.5px solid #181818 !important; }",
+      ".btn-red { background:#8C1D18 !important; color:#EDE8DC !important; border:1.5px solid #181818 !important; }",
+      ".btn-gold { background:#181818 !important; color:#EDE8DC !important; border:1.5px solid #181818 !important; }",
+      ".btn-dark { background:#DCD5C7 !important; color:#181818 !important; border:1.5px solid #181818 !important; }",
+      "input, textarea, select { background:#FFFFFF !important; color:#181818 !important; border:1.5px solid #181818 !important; }",
+      ".log-item { background:#EDE8DC !important; border:1px solid #8C1D18 !important; color:#181818 !important; }",
+      ".log-tag { color:#8C1D18 !important; }",
+      ".chat-box { background:#E3DDD0 !important; border:1.5px solid #181818 !important; }",
+      ".msg-bubble { background:#FFFFFF !important; color:#181818 !important; border:1.5px solid #181818 !important; }",
+      ".msg-row.mine .msg-bubble { background:#8C1D18 !important; color:#EDE8DC !important; border:1.5px solid #181818 !important; }",
+      "#floating-hud { background:#181818 !important; color:#EDE8DC !important; border:2px solid #8C1D18 !important; }",
+      ".hud-banner { background:#262626 !important; color:#EDE8DC !important; border-left:3px solid #8C1D18 !important; }",
+      "#pc-chat-sidebar { background:#E5DFD2 !important; border-left:2px solid #181818 !important; }",
+      ".pc-room-item { background:#F6F3EB !important; border:1.5px solid #181818 !important; color:#181818 !important; }",
+      ".pc-room-item.active { background:#8C1D18 !important; color:#EDE8DC !important; }"
+    ].join("\n");
+    document.head.appendChild(el("style", { text: posterCss }));
+  }
+
   injectStyles();
   injectMoreStyles();
+  injectPosterTheme();
   buildUI();
   bindEvents();
 
