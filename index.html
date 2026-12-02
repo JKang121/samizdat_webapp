@@ -2,10 +2,16 @@
 <html lang="ko">
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#1a1412">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <title>1966 사미즈다트</title>
 <link rel="manifest" href="manifest.json">
-<script src="https://unpkg.com"></script>
-<script src="app.js?v=4"></script>
+<body>
+<div id="err-box" style="color:red;padding:20px;font-weight:bold;"></div>
+<script>
+window.onerror = function(msg, url, line) {
+  document.getElementById("err-box").textContent = "오류: " + msg + " (" + line + "번째 줄)";
+};
+</script>
+<script src="https://jsdelivr.net"></script>
+<script src="app.js?v=5"></script>
+</body>
 </html>
