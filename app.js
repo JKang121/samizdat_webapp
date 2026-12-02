@@ -301,7 +301,7 @@
     ]);
 
   //PT7
-      // 모바일 완벽 호환 스타일 보강
+        // 모바일 + PC 우측 고정 채팅 목록(카톡 스타일) 반응형 스타일
     document.head.appendChild(el("style", { text: [
       "html, body { max-width:100vw; overflow-x:hidden; -webkit-text-size-adjust:100%; }",
       "body { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }",
@@ -309,10 +309,18 @@
       "#floating-hud { bottom:calc(12px + env(safe-area-inset-bottom)); max-width:calc(100vw - 24px); }",
       ".chat-box { height:min(52vh, 380px); }",
       ".room-chip { padding:6px 10px; border-radius:16px; font-size:12px; font-weight:700; border:1px solid #57534e; background:#1a1412; color:#d6d3d1; cursor:pointer; white-space:nowrap; }",
-      ".room-chip.active { background:#991b1b; border-color:#ef4444; color:#fcd34d; }"
+      ".room-chip.active { background:#991b1b; border-color:#ef4444; color:#fcd34d; }",
+      "#pc-chat-sidebar { display:none; }",
+      "@media (min-width: 960px) {",
+      "  .container { margin-right: 330px; margin-left: auto; max-width: 600px; }",
+      "  #pc-chat-sidebar { display:flex; flex-direction:column; position:fixed; top:54px; right:0; width:310px; height:calc(100vh - 54px); background:#181210; border-left:2px solid #991b1b; padding:12px; z-index:190; overflow-y:auto; }",
+      "  .pc-room-item { display:flex; align-items:center; gap:10px; padding:10px; border-radius:8px; background:#221916; border:1px solid #3f2e26; margin-bottom:8px; cursor:pointer; transition:0.15s; }",
+      "  .pc-room-item:hover, .pc-room-item.active { border-color:#ef4444; background:#2e1614; }",
+      "  .pc-room-icon { width:38px; height:38px; border-radius:14px; background:#3b1815; border:1px solid #92400e; display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }",
+      "}"
     ].join("\n") }));
 
-    // 2) 캐릭터 양식 (외관 삭제, 키워드 추가, 사상 필수 안내, 하단 프로필2, 삭제 버튼)
+    // 2) 캐릭터 양식 (필명 수정/작성 칸 포함 + 키워드 + 사상 필수 + 프로필2 + 삭제)
     const viewProfile = el("section", { id: "view-profile", className: "view-page" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
@@ -324,6 +332,8 @@
           el("input", { id: "prof-photo-input", type: "file", accept: "image/*", style: "margin:0; flex:1;" }),
           el("button", { id: "btn-clear-photo", className: "btn btn-dark", text: "사진 삭제" })
         ]),
+        el("label", { className: "field-lbl", style: "color:#fcd34d;", text: "• 지하 출판 필명 (원고 게시판 전용 · 프로필 카드 비공개) *" }),
+        el("input", { id: "prof-penname", type: "text", placeholder: "예: 까마귀, 북방의 시인" }),
         el("label", { className: "field-lbl", text: "• 이름 / 암호명 *" }),
         el("input", { id: "prof-name", type: "text", placeholder: "예: 아르카디 (암호명: 까마귀)" }),
         el("label", { className: "field-lbl", text: "• 표면적 직업" }),
@@ -409,9 +419,22 @@
       ])
     ]);
 
+       // PC 전용 우측 고정 카카오톡 스타일 채팅 목록 사이드바
+    const pcChatSidebar = el("aside", { id: "pc-chat-sidebar" }, [
+      el("div", { style: "font-weight:800; color:#ef4444; font-size:14px; padding-bottom:8px; margin-bottom:10px; border-bottom:1px solid #3f2e26; display:flex; justify-content:space-between; align-items:center;" }, [
+        el("span", { text: "💬 접선 채팅 채널" }),
+        el("span", { style: "font-size:11px; color:#a8a29e;", text: "PC 빠른 이동" })
+      ]),
+      el("div", { style: "display:flex; gap:4px; margin-bottom:10px;" }, [
+        el("select", { id: "pc-dm-target-select", style: "margin:0; flex:1; font-size:12px !important; padding:5px;" }),
+        el("button", { id: "btn-pc-create-dm", className: "btn btn-gold", style: "padding:5px 8px; font-size:11px; white-space:nowrap;", text: "+ 1:1" })
+      ]),
+      el("div", { id: "pc-chat-room-list" })
+    ]);
+
     const container = el("div", { className: "container" }, [viewMain, viewProfile, viewChat, viewManuscript, viewNotice, viewNoti]);
     const floatingHud = el("div", { id: "floating-hud" });
-    appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, container, floatingHud);
+    appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, container, pcChatSidebar, floatingHud);
     document.body.append(viewAuth, appShell);
   }
 
@@ -532,6 +555,7 @@
     state.tempPhoto = c ? (c.photo || "") : "";
     document.getElementById("prof-name").value = c ? (c.name || "") : "";
     document.getElementById("prof-role").value = c ? (c.role || "") : "";
+    document.getElementById("prof-penname").value = state.penName || "";
     document.getElementById("prof-keywords").value = c ? (c.keywords || "") : "";
     document.getElementById("prof-items").value = c ? (c.items || "") : "";
     document.getElementById("prof-bio").value = c ? (c.bio || "") : "";
@@ -630,6 +654,34 @@
     state.allChars.filter(ch => !c || ch.id !== c.id).forEach(ch => {
       dmSel.appendChild(el("option", { value: ch.id, text: ch.name + " (" + (ch.role || "동지") + ")" }));
     });
+        // PC 우측 고정 채팅 목록 및 1:1 대상 셀렉트 렌더링
+    const pcDmSel = document.getElementById("pc-dm-target-select");
+    const pcRoomList = document.getElementById("pc-chat-room-list");
+    if (pcDmSel && pcRoomList) {
+      pcDmSel.textContent = "";
+      state.allChars.filter(ch => !c || ch.id !== c.id).forEach(ch => {
+        pcDmSel.appendChild(el("option", { value: ch.id, text: ch.name }));
+      });
+
+      pcRoomList.textContent = "";
+      state.rooms.forEach(r => {
+        const isAct = r.id === state.currentRoomId;
+        pcRoomList.appendChild(el("div", {
+          className: "pc-room-item" + (isAct ? " active" : ""),
+          onclick: async () => {
+            state.currentRoomId = r.id;
+            switchView("chat");
+            await syncAllData();
+          }
+        }, [
+          el("div", { className: "pc-room-icon", text: r.room_type === "dm" ? "🔒" : "📢" }),
+          el("div", { style: "flex:1; overflow:hidden;" }, [
+            el("div", { style: "font-weight:700; font-size:13px; color:#f5ebd6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;", text: r.title }),
+            el("div", { style: "font-size:11px; color:#a8a29e;", text: r.room_type === "dm" ? "1:1 밀담방 (열람 가능)" : "전체 동지 단체 채널" })
+          ])
+        ]));
+      });
+    }
 
     const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
     document.getElementById("chat-room-title").textContent = curRoom ? ("현재 채널: " + curRoom.title) : "";
@@ -804,8 +856,10 @@
       await syncAllData();
     };
     document.getElementById("btn-signup").onclick = async () => {
-      const penName = document.getElementById("auth-penname").value.trim();
+      const penName = document.getElementById("prof-penname").value.trim();
       if (!penName) return alert("지하 출판 필명을 반드시 입력하세요.");
+      await sb.from("profiles").update({ pen_name: penName }).eq("id", state.user.id);
+      state.penName = penName;
       const { data, error } = await sb.auth.signUp({ email: formatLoginId(document.getElementById("auth-email").value), password: document.getElementById("auth-pw").value });
       if (error) return alert("가입 실패: " + error.message);
       if (data && data.user && data.access_token) {
@@ -894,14 +948,15 @@ showToast("[캐릭터 삭제 완료]", c.name + " 기록이 말소되었습니�
 await syncAllData(); switchView("main");
 };
 // 1:1 밀담 개설 및 채팅 전송 (전체 알림함 발송 + 활동 1회 자동 연동)
-document.getElementById("btn-create-dm").onclick = async () => {
-const c = getCurChar(); const targetId = document.getElementById("dm-target-select").value;
-const target = state.allChars.find(ch => ch.id === targetId);
-if (!c || !target) return alert("대화할 상대 캐릭터를 선택하세요.");
-const title = c.name + " ↔ " + target.name + " 밀담";
-const { data: room } = await sb.from("chat_rooms").insert({ room_type: "dm", title: title, char1_id: c.id, char2_id: target.id }).select().single();
-if (room) { state.currentRoomId = room.id; await syncAllData(); }
-};
+    document.getElementById("btn-pc-create-dm").onclick = async () => {
+      const c = getCurChar(); const targetId = document.getElementById("pc-dm-target-select").value;
+      const target = state.allChars.find(ch => ch.id === targetId);
+      if (!c || !target) return alert("대화할 상대 캐릭터를 선택하세요.");
+      const title = c.name + " ↔ " + target.name + " 밀담";
+      const { data: room } = await sb.from("chat_rooms").insert({ room_type: "dm", title: title, char1_id: c.id, char2_id: target.id }).select().single();
+      if (room) { state.currentRoomId = room.id; switchView("chat"); await syncAllData(); }
+    };
+
 document.getElementById("btn-send-chat").onclick = async () => {
 const c = getCurChar(); const inp = document.getElementById("chat-msg-input"); const txt = inp.value.trim();
 const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
