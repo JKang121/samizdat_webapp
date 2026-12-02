@@ -1,421 +1,598 @@
-<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN" "http://www.w3.org/TR/REC-html40/loose.dtd">
-<html>
-
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#1a1412" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>★ 1966 사미즈다트</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg-main: #120d0b;
+      --bg-card: #1a1412;
+      --bg-input: #0e0a08;
+      --border-red: #991b1b;
+      --border-sub: #3f2e26;
+      --accent-gold: #fcd34d;
+      --text-main: #f5ebd6;
+      --text-sub: #a8a29e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg-main);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 14px;
+      line-height: 1.5;
+      padding-bottom: 76px;
+    }
+    .top-bar {
+      position: sticky; top: 0; z-index: 100;
+      background: #1a1412;
+      border-bottom: 2px solid var(--border-red);
+      padding: 10px 14px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .top-title { font-weight: 800; color: #ef4444; font-size: 15px; }
+    .char-select {
+      background: #291d18; color: var(--accent-gold);
+      border: 1px solid #92400e; border-radius: 4px;
+      padding: 4px 8px; font-size: 12px; font-weight: 700; outline: none;
+    }
+    #toast-banner {
+      position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+      width: calc(100% - 24px); max-width: 460px; z-index: 9999;
+      background: #2b0d0d; color: #fef2f2;
+      border: 1px solid #ef4444; border-left: 5px solid #dc2626;
+      border-radius: 4px; padding: 10px 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.85);
+      display: none; font-size: 12.5px;
+    }
+    #toast-banner strong { color: var(--accent-gold); display: block; margin-bottom: 2px; }
+    .container { max-width: 520px; margin: 0 auto; padding: 14px; }
+    .tab-page { display: none; }
+    .tab-page.active { display: block; }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-sub);
+      border-radius: 6px; padding: 14px; margin-bottom: 12px;
+    }
+    .card-red { border-color: var(--border-red); }
+    .card-title {
+      font-size: 14px; font-weight: 700; color: #ef4444;
+      margin-bottom: 8px; padding-bottom: 6px;
+      border-bottom: 1px solid #3f2e26;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .btn {
+      padding: 8px 10px; border-radius: 4px; font-size: 12.5px;
+      font-weight: 700; cursor: pointer; border: 1px solid transparent;
+      text-align: center;
+    }
+    .btn-red { background: #991b1b; color: #f5ebd6; border-color: #7f1d1d; }
+    .btn-gold { background: #291d18; color: #fcd34d; border-color: #92400e; }
+    .btn-green { background: #1c241e; color: #86efac; border-color: #166534; }
+    .btn-supply { background: #2a1210; color: #d6a39c; border-color: #63171b; flex: 1; }
+    .btn-dark { background: #292524; color: #e7e5e4; border-color: #57534e; }
+    .btn-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+    input, textarea {
+      width: 100%; background: var(--bg-input); color: var(--text-main);
+      border: 1px solid #57534e; border-radius: 4px; padding: 8px;
+      font-size: 13px; margin-bottom: 8px; outline: none; font-family: inherit;
+    }
+    textarea { resize: vertical; min-height: 80px; }
+    .hud-banner {
+      background: #0e0a08; border-left: 3px solid #dc2626;
+      padding: 10px; margin: 10px 0; border-radius: 2px;
+      color: #ede0c8; font-size: 13px;
+    }
+    .stat-line { margin-bottom: 4px; font-size: 13px; }
+    .badge { padding: 2px 6px; border-radius: 3px; font-size: 11px; font-weight: 700; }
+    .badge-work { background: #dc2626; color: #fff; }
+    .badge-idle { background: #292524; color: #a8a29e; }
+    .log-item {
+      background: #120d0b; border: 1px solid #2e221c;
+      border-radius: 4px; padding: 9px 10px; margin-bottom: 8px;
+    }
+    .log-meta { font-size: 11px; color: var(--text-sub); margin-bottom: 3px; display: flex; justify-content: space-between; }
+    .log-tag { color: var(--accent-gold); font-weight: 700; }
+    .unread-dot {
+      display: inline-block; width: 7px; height: 7px;
+      background: #ef4444; border-radius: 50%; margin-right: 4px;
+    }
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+      background: #1a1412; border-top: 1px solid #451a1a;
+      display: flex; justify-content: space-around; padding: 6px 0 10px;
+    }
+    .nav-btn {
+      background: none; border: none; color: var(--text-sub);
+      font-size: 11px; font-weight: 600; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      position: relative; padding: 4px 8px;
+    }
+    .nav-btn.active { color: #ef4444; font-weight: 800; }
+    .nav-badge {
+      position: absolute; top: 0; right: 2px;
+      background: #dc2626; color: #fff; font-size: 10px;
+      padding: 0 5px; border-radius: 10px; font-weight: 700;
+    }
+    pre.template-box {
+      background: #0e0a08; padding: 10px; border-radius: 4px;
+      border: 1px dashed #57534e; white-space: pre-wrap;
+      font-size: 12px; color: #d6d3d1; margin-bottom: 8px;
+    }
+  </style>
+</head>
 <body>
-    <p>&#9733; 1966 &#49324;&#48120;&#51592;&#45796;&#53944;
-        :root {
-        --bg-main: #120d0b;
-        --bg-card: #1a1412;
-        --bg-input: #0e0a08;
-        --border-red: #991b1b;
-        --border-sub: #3f2e26;
-        --accent-red: #dc2626;
-        --accent-gold: #fcd34d;
-        --text-main: #f5ebd6;
-        --text-sub: #a8a29e;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-        background: var(--bg-main);
-        color: var(--text-main);
-        font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
-        font-size: 14px;
-        line-height: 1.5;
-        padding-bottom: 76px;
-        }
-        /* &#49345;&#45800; &#54756;&#45908; */
-        .top-bar {
-        position: sticky; top: 0; z-index: 100;
-        background: #1a1412;
-        border-bottom: 2px solid var(--border-red);
-        padding: 10px 14px;
-        display: flex; justify-content: space-between; align-items: center;
-        }
-        .top-title { font-weight: 800; color: #ef4444; font-size: 15px; letter-spacing: -0.3px; }
-        .char-select {
-        background: #291d18; color: var(--accent-gold);
-        border: 1px solid #92400e; border-radius: 4px;
-        padding: 4px 8px; font-size: 12px; font-weight: 700; outline: none;
-        }
-        /* &#44596;&#44553; &#51204;&#48372; &#50508;&#47548; &#48176;&#45320; (Toast) */
-        #toast-banner {
-        position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
-        width: calc(100% - 24px); max-width: 460px; z-index: 9999;
-        background: #2b0d0d; color: #fef2f2;
-        border: 1px solid #ef4444; border-left: 5px solid #dc2626;
-        border-radius: 4px; padding: 10px 12px;
-        box-shadow: 0 8px 24px rgba(0,0,0,0.85);
-        display: none; font-size: 12.5px;
-        }
-        #toast-banner strong { color: var(--accent-gold); display: block; margin-bottom: 2px; }
-        /* &#52968;&#53580;&#51060;&#45320; &#48143; &#52852;&#46300; */
-        .container { max-width: 520px; margin: 0 auto; padding: 14px; }
-        .tab-page { display: none; }
-        .tab-page.active { display: block; }
-        .card {
-        background: var(--bg-card);
-        border: 1px solid var(--border-sub);
-        border-radius: 6px; padding: 14px; margin-bottom: 12px;
-        }
-        .card-red { border-color: var(--border-red); }
-        .card-title {
-        font-size: 14px; font-weight: 700; color: #ef4444;
-        margin-bottom: 8px; padding-bottom: 6px;
-        border-bottom: 1px solid #3f2e26;
-        display: flex; justify-content: space-between; align-items: center;
-        }
-        /* &#48260;&#53948; &#48143; &#51077;&#47141; */
-        .btn {
-        padding: 8px 10px; border-radius: 4px; font-size: 12.5px;
-        font-weight: 700; cursor: pointer; border: 1px solid transparent;
-        text-align: center;
-        }
-        .btn-red { background: #991b1b; color: #f5ebd6; border-color: #7f1d1d; }
-        .btn-gold { background: #291d18; color: #fcd34d; border-color: #92400e; }
-        .btn-green { background: #1c241e; color: #86efac; border-color: #166534; }
-        .btn-supply { background: #2a1210; color: #d6a39c; border-color: #63171b; flex: 1; }
-        .btn-dark { background: #292524; color: #e7e5e4; border-color: #57534e; }
-        .btn-row { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
-        input, textarea {
-        width: 100%; background: var(--bg-input); color: var(--text-main);
-        border: 1px solid #57534e; border-radius: 4px; padding: 8px;
-        font-size: 13px; margin-bottom: 8px; outline: none; font-family: inherit;
-        }
-        textarea { resize: vertical; min-height: 80px; }
-        /* HUD &#49345;&#53468; &#48149;&#49828; */
-        .hud-banner {
-        background: #0e0a08; border-left: 3px solid #dc2626;
-        padding: 10px; margin: 10px 0; border-radius: 2px;
-        color: #ede0c8; font-size: 13px;
-        }
-        .stat-line { margin-bottom: 4px; font-size: 13px; }
-        .badge {
-        padding: 2px 6px; border-radius: 3px; font-size: 11px; font-weight: 700;
-        }
-        .badge-work { background: #dc2626; color: #fff; }
-        .badge-idle { background: #292524; color: #a8a29e; }
-        /* &#47700;&#47784; &#47196;&#44536; &amp; &#50508;&#47548; &#47532;&#49828;&#53944; */
-        .log-item {
-        background: #120d0b; border: 1px solid #2e221c;
-        border-radius: 4px; padding: 9px 10px; margin-bottom: 8px;
-        }
-        .log-meta { font-size: 11px; color: var(--text-sub); margin-bottom: 3px; display: flex; justify-content: space-between; }
-        .log-tag { color: var(--accent-gold); font-weight: 700; }
-        .unread-dot {
-        display: inline-block; width: 7px; height: 7px;
-        background: #ef4444; border-radius: 50%; margin-right: 4px;
-        }
-        /* &#54616;&#45800; &#53485; &#45348;&#48708;&#44172;&#51060;&#49496; */
-        .bottom-nav {
-        position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
-        background: #1a1412; border-top: 1px solid #451a1a;
-        display: flex; justify-content: space-around; padding: 6px 0 10px;
-        }
-        .nav-btn {
-        background: none; border: none; color: var(--text-sub);
-        font-size: 11px; font-weight: 600; cursor: pointer;
-        display: flex; flex-direction: column; align-items: center; gap: 2px;
-        position: relative; padding: 4px 8px;
-        }
-        .nav-btn.active { color: #ef4444; font-weight: 800; }
-        .nav-badge {
-        position: absolute; top: 0; right: 2px;
-        background: #dc2626; color: #fff; font-size: 10px;
-        padding: 0 5px; border-radius: 10px; font-weight: 700;
-        }
-        pre.template-box {
-        background: #0e0a08; padding: 10px; border-radius: 4px;
-        border: 1px dashed #57534e; white-space: pre-wrap;
-        font-size: 12px; color: #d6d3d1; margin-bottom: 8px;
-        }
 
+  <header class="top-bar">
+    <div class="top-title">★ 1966 사미즈다트</div>
+    <select id="charSwitcher" class="char-select" onchange="switchCharacter(this.value)"></select>
+  </header>
 
-        &#9733; 1966 &#49324;&#48120;&#51592;&#45796;&#53944;
+  <div id="toast-banner">
+    <strong id="toast-title">[전보 수신]</strong>
+    <span id="toast-body"></span>
+  </div>
 
-        [&#51204;&#48372; &#49688;&#49888;]
+  <main class="container">
+    <section id="tab-hud" class="tab-page active">
+      <div class="card card-red">
+        <div class="card-title">
+          <span>타자기 상태 제어기</span>
+          <span id="hud-mode-badge" class="badge badge-idle">잠복/일상</span>
+        </div>
+        <div class="stat-line">잉크: <strong id="hud-ink" style="color:#b91c1c;"></strong></div>
+        <div class="stat-line">티켓: <strong id="hud-ticket" style="color:#fcd34d;"></strong> | 감시/난입: <strong id="hud-chance" style="color:#f87171;"></strong></div>
+        <div id="hud-banner" class="hud-banner"></div>
 
-        &#53440;&#51088;&#44592; &#49345;&#53468; &#51228;&#50612;&#44592;
-        &#51104;&#48373;/&#51068;&#49345;
+        <div class="btn-row">
+          <button id="btn-work" class="btn btn-red" style="flex:1;" onclick="toggleWork()">원고집필 시작</button>
+          <button class="btn btn-gold" onclick="flipRibbon()">리본뒤집기</button>
+          <button class="btn btn-green" onclick="useCamo()">잠복위장</button>
+        </div>
 
-        &#51081;&#53356;:
-        &#54000;&#53011;: | &#44048;&#49884;/&#45212;&#51077;:
-        &#50896;&#44256;&#51665;&#54596; &#49884;&#51089;
-        &#47532;&#48376;&#46244;&#51665;&#44592;
-        &#51104;&#48373;&#50948;&#51109;
-        &#51312;&#45804;:&#51649;&#51109;
-        &#51312;&#45804;:&#50516;&#49884;&#51109;
-        &#51312;&#45804;:&#50808;&#44368;
-        &#52852;&#54168; &#54876;&#46041; &#51221;&#49328; (&#44544;/&#45843;&#44544; &#51089;&#49457; &#54980; &#48152;&#50689;)
+        <div class="btn-row">
+          <button class="btn btn-supply" onclick="doSupply('직장')">조달:직장</button>
+          <button class="btn btn-supply" onclick="doSupply('암시장')">조달:암시장</button>
+          <button class="btn btn-supply" onclick="doSupply('외교')">조달:외교</button>
+        </div>
 
-        +1 &#54876;&#46041; &#44592;&#47197;
+        <div style="border-top:1px solid #3f2e26; padding-top:10px; margin-top:6px;">
+          <div style="font-size:12px; color:#a8a29e; margin-bottom:6px;">카페 활동 정산 (글/댓글 작성 후 반영)</div>
+          <div class="btn-row" style="margin-bottom:0;">
+            <button class="btn btn-dark" onclick="recordActivity(1)">+1 활동 기록</button>
+            <input id="manual-num" type="number" min="1" placeholder="개수" style="width:70px; margin:0; text-align:center;" />
+            <button class="btn btn-dark" style="flex:1;" onclick="recordManual()">일괄 정산</button>
+          </div>
+        </div>
+      </div>
+    </section>
 
-        &#51068;&#44292; &#51221;&#49328;
+    <section id="tab-memo" class="tab-page">
+      <div class="card card-red">
+        <div class="card-title">
+          <span id="memo-header-title">비밀 메모장</span>
+          <span style="font-size:11px; color:#a8a29e;">본인 및 운영진 열람 전용</span>
+        </div>
+        <div id="memo-bio-box" style="font-size:12.5px; color:#d6d3d1; margin-bottom:10px; padding:8px; background:#120d0b; border-radius:4px;"></div>
 
+        <div style="display:flex; gap:6px; margin-bottom:12px;">
+          <input id="memo-comment-input" type="text" placeholder="비밀 메모에 직접 로그/메모 남기기..." style="margin:0;" />
+          <button class="btn btn-red" style="white-space:nowrap;" onclick="addManualMemo()">등록</button>
+        </div>
 
-        &#48708;&#48128; &#47700;&#47784;&#51109;
-        &#48376;&#51064; &#48143; &#50868;&#50689;&#51652; &#50676;&#46988; &#51204;&#50857;
+        <div id="memo-log-list"></div>
+      </div>
+    </section>
 
-        &#46321;&#47197;
-        &#54788;&#51116; &#52880;&#47533;&#53552; &#54532;&#47196;&#54596; &#49688;&#51221;
-        &#52880;&#47533;&#53552; &#51060;&#47492; (&#53076;&#46300;&#45348;&#51076;)
-        &#49888;&#48516; / &#51649;&#50629; / &#49548;&#49549;
-        &#49444;&#51221; &#48143; &#53945;&#51060;&#49324;&#54637;
-        &#54532;&#47196;&#54596; &#51200;&#51109;
-        &#49352; &#52880;&#47533;&#53552; &#52628;&#44032; (&#45796;&#51473; &#52880;&#47533;&#53552; &#51648;&#50896;)
+    <section id="tab-profile" class="tab-page">
+      <div class="card">
+        <div class="card-title"><span>현재 캐릭터 프로필 수정</span></div>
+        <label style="font-size:12px; color:#a8a29e;">캐릭터 이름 (코드네임)</label>
+        <input id="prof-name" type="text" />
+        <label style="font-size:12px; color:#a8a29e;">신분 / 직업 / 소속</label>
+        <input id="prof-role" type="text" />
+        <label style="font-size:12px; color:#a8a29e;">설정 및 특이사항</label>
+        <textarea id="prof-bio" placeholder="캐릭터 배경, 보유 타자기 모델, 비밀 활동 사유 등"></textarea>
+        <button class="btn btn-red" style="width:100%;" onclick="saveProfile()">프로필 저장</button>
+      </div>
 
+      <div class="card">
+        <div class="card-title"><span>새 캐릭터 추가 (다중 캐릭터 지원)</span></div>
+        <input id="new-char-name" type="text" placeholder="새 캐릭터 이름 입력" />
+        <input id="new-char-role" type="text" placeholder="직업 / 신분" />
+        <button class="btn btn-gold" style="width:100%;" onclick="createNewCharacter()">+ 새 캐릭터 생성 및 전환</button>
+      </div>
+    </section>
 
-        + &#49352; &#52880;&#47533;&#53552; &#49373;&#49457; &#48143; &#51204;&#54872;
-        [&#54596;&#46021;] 1966 &#49324;&#48120;&#51592;&#45796;&#53944; &#50868;&#50689; &#44277;&#51648;
-        &#46041;&#51648; &#50668;&#47084;&#48516;, 1966&#45380; &#49548;&#48708;&#50640;&#53944; &#51648;&#54616; &#52636;&#54032; &#44592;&#47197;&#49548;&#51077;&#45768;&#45796;.
+    <section id="tab-notice" class="tab-page">
+      <div class="card card-red">
+        <div class="card-title"><span>[필독] 1966 사미즈다트 운영 공지</span></div>
+        <p style="font-size:13px; color:#e7e5e4; margin-bottom:8px;">
+          동지 여러분, 1966년 소비에트 지하 출판 기록소입니다.<br/>
+          • <strong>잠복/일상</strong> 중 활동 10회마다 단파 라디오 떡밥과 40% 확률로 조달 티켓이 지급됩니다.<br/>
+          • <strong>원고집필 시작</strong> 상태에서는 KGB 감시망이 작동하며, 난입 시 잉크 소실 또는 불시 검문 페널티가 비밀 메모장에 자동 박제됩니다.
+        </p>
+      </div>
+      <div class="card">
+        <div class="card-title">
+          <span>캐릭터 프로필 작성 양식</span>
+          <button class="btn btn-gold" style="padding:3px 8px; font-size:11px;" onclick="copyTemplate()">양식 복사</button>
+        </div>
+• 이름 / 암호명 : 
+• 연령 / 외관 : 
+• 표면적 직업 : 
+• 지하 출판 가담 계기 : 
+• 소지품 (타자기 기종 등) : </pre>
+      </div>
+    </section>
 
-        &bull; &#51104;&#48373;/&#51068;&#49345; &#51473; &#54876;&#46041; 10&#54924;&#47560;&#45796; &#45800;&#54028; &#46972;&#46356;&#50724; &#46497;&#48165;&#44284; 40% &#54869;&#47456;&#47196; &#51312;&#45804; &#54000;&#53011;&#51060; &#51648;&#44553;&#46121;&#45768;&#45796;.
+    <section id="tab-noti" class="tab-page">
+      <div class="card">
+        <div class="card-title">
+          <span>수신된 전보 및 댓글 알림</span>
+          <button class="btn btn-dark" style="padding:3px 8px; font-size:11px;" onclick="markAllRead()">모두 읽음</button>
+        </div>
+        <div id="noti-list"></div>
+      </div>
+    </section>
+  </main>
 
-        &bull; &#50896;&#44256;&#51665;&#54596; &#49884;&#51089; &#49345;&#53468;&#50640;&#49436;&#45716; KGB &#44048;&#49884;&#47581;&#51060; &#51089;&#46041;&#54616;&#47728;, &#45212;&#51077; &#49884; &#51081;&#53356; &#49548;&#49892; &#46608;&#45716; &#48520;&#49884; &#44160;&#47928; &#54168;&#45328;&#54000;&#44032; &#48708;&#48128; &#47700;&#47784;&#51109;&#50640; &#51088;&#46041; &#48149;&#51228;&#46121;&#45768;&#45796;.
-        &#52880;&#47533;&#53552; &#54532;&#47196;&#54596; &#51089;&#49457; &#50577;&#49885;
-        &#50577;&#49885; &#48373;&#49324;
+  <nav class="bottom-nav">
+    <button class="nav-btn active" data-tab="hud" onclick="switchTab('hud')"><span>⌨️</span><span>타자기</span></button>
+    <button class="nav-btn" data-tab="memo" onclick="switchTab('memo')"><span>🔒</span><span>비밀메모</span></button>
+    <button class="nav-btn" data-tab="profile" onclick="switchTab('profile')"><span>🪪</span><span>프로필</span></button>
+    <button class="nav-btn" data-tab="notice" onclick="switchTab('notice')"><span>📢</span><span>공지/양식</span></button>
+    <button class="nav-btn" data-tab="noti" onclick="switchTab('noti')">
+      <span>🔔</span><span>알림</span>
+      <span id="nav-unread-badge" class="nav-badge" style="display:none;">0</span>
+    </button>
+  </nav>
 
-        [1966 &#49324;&#48120;&#51592;&#45796;&#53944; &#46041;&#51648; &#46321;&#47197;&#48512;]
-        &bull; &#51060;&#47492; / &#50516;&#54840;&#47749; :
-        &bull; &#50672;&#47161; / &#50808;&#44288; :
-        &bull; &#54364;&#47732;&#51201; &#51649;&#50629; :
-        &bull; &#51648;&#54616; &#52636;&#54032; &#44032;&#45812; &#44228;&#44592; :
-        &bull; &#49548;&#51648;&#54408; (&#53440;&#51088;&#44592; &#44592;&#51333; &#46321;) :
-        &#49688;&#49888;&#46108; &#51204;&#48372; &#48143; &#45843;&#44544; &#50508;&#47548;
-        &#47784;&#46160; &#51069;&#51020;
+  <script>
+    const DB_KEY = "samizdat_portal_db_v1";
+    const ASYNC_INTERVAL = 10;
+    const TICKET_CHANCE = 0.4;
+    const BASE_INTRUSION_CHANCE = 0.25;
+    const MAX_INTRUSION_CHANCE = 0.65;
+    const SUPPLY_COOLDOWN_MS = 12 * 60 * 60 * 1000;
 
+    const ASYNC_HOOKS = [
+      "단파 라디오 잡음 사이로 BBC 러시아어 방송의 짧은 소식이 스쳐 지나간다.",
+      "창밖 눈보라가 거세지며 난방 파이프가 삐걱거립니다. 주방 공기가 차가워진다.",
+      "시내 문구점과 인쇄소 주변의 분위기가 예전 같지 않다는 소문이 들린다.",
+      "밤바람에 실려 온 소문인지, 다른 도시 사미즈다트 소식인지 모를 이야기가 남는다.",
+      "복도 끝 전등이 한 번 깜빡이더니 다시 켜진다. 오래된 건물의 낡은 배선 소음일까?"
+    ];
 
+    const SYNC_EVENTS = [
+      "복도 끝에서 무거운 발소리가 가까워진다. 옆집 문고리가 달칵인다.",
+      "먹지 한 장이 구겨지며 글씨가 겹쳐 찍힌다. 손끝에 보라색 잉크가 번진다.",
+      "창밖 골목에서 자동차 헤드라이트 불빛이 벽면을 스치며 멈춘다.",
+      "문장의 수위가 높아진다. 이대로 먹지 4장에 남길 것인지 결단이 필요하다.",
+      "계단참에서 기침 소리가 들렸다가 잦아든다."
+    ];
 
-        &#9000;&#65039;&#53440;&#51088;&#44592;
-        &#128274;&#48708;&#48128;&#47700;&#47784;
-        &#129706;&#54532;&#47196;&#54596;
-        &#128226;&#44277;&#51648;/&#50577;&#49885;
+    const SUPPLY_ROUTES = {
+      직장: { rate: 0.7, min: 40, max: 60, ok: "비품 대장을 피해 소련제 리본을 챙겼다.", fail: "비품 수량 차이 이야기가 돈다." },
+      암시장: { rate: 0.6, min: 30, max: 85, ok: "벼룩시장 뒷골목에서 은어로 리본을 구했다.", fail: "주변 시선이 느껴져 빈손으로 돌아왔다." },
+      외교: { rate: 0.85, min: 90, max: 100, ok: "서방 조력자 루트로 선명한 외국산 리본과 역정보 보호막을 확보했다.", fail: "접선 장소 검문이 강화되어 물러났다." }
+    };
 
-        &#128276;&#50508;&#47548;
-        0
-
-        const DB_KEY = "samizdat_portal_db_v1";
-        const ASYNC_INTERVAL = 10;
-        const TICKET_CHANCE = 0.4;
-        const BASE_INTRUSION_CHANCE = 0.25;
-        const MAX_INTRUSION_CHANCE = 0.65;
-        const SUPPLY_COOLDOWN_MS = 12 * 60 * 60 * 1000;
-        const ASYNC_HOOKS = [
-        "&#45800;&#54028; &#46972;&#46356;&#50724; &#51105;&#51020; &#49324;&#51060;&#47196; BBC &#47084;&#49884;&#50500;&#50612; &#48169;&#49569;&#51032; &#51687;&#51008; &#49548;&#49885;&#51060; &#49828;&#52432; &#51648;&#45208;&#44036;&#45796;.",
-        "&#52285;&#48150; &#45576;&#48372;&#46972;&#44032; &#44144;&#49464;&#51648;&#47728; &#45212;&#48169; &#54028;&#51060;&#54532;&#44032; &#49296;&#44145;&#44144;&#47549;&#45768;&#45796;. &#51452;&#48169; &#44277;&#44592;&#44032; &#52264;&#44032;&#50892;&#51652;&#45796;.",
-        "&#49884;&#45236; &#47928;&#44396;&#51216;&#44284; &#51064;&#49604;&#49548; &#51452;&#48320;&#51032; &#48516;&#50948;&#44592;&#44032; &#50696;&#51204; &#44057;&#51648; &#50506;&#45796;&#45716; &#49548;&#47928;&#51060; &#46308;&#47536;&#45796;.",
-        "&#48164;&#48148;&#46988;&#50640; &#49892;&#47140; &#50728; &#49548;&#47928;&#51064;&#51648;, &#45796;&#47480; &#46020;&#49884; &#49324;&#48120;&#51592;&#45796;&#53944; &#49548;&#49885;&#51064;&#51648; &#47784;&#47484; &#51060;&#50556;&#44592;&#44032; &#45224;&#45716;&#45796;.",
-        "&#48373;&#46020; &#45149; &#51204;&#46321;&#51060; &#54620; &#48264; &#44636;&#48737;&#51060;&#45908;&#45768; &#45796;&#49884; &#53020;&#51652;&#45796;. &#50724;&#47000;&#46108; &#44148;&#47932;&#51032; &#45217;&#51008; &#48176;&#49440; &#49548;&#51020;&#51068;&#44620;?"
-        ];
-        const SYNC_EVENTS = [
-        "&#48373;&#46020; &#45149;&#50640;&#49436; &#47924;&#44144;&#50868; &#48156;&#49548;&#47532;&#44032; &#44032;&#44620;&#50892;&#51652;&#45796;. &#50694;&#51665; &#47928;&#44256;&#47532;&#44032; &#45804;&#52853;&#51064;&#45796;.",
-        "&#47673;&#51648; &#54620; &#51109;&#51060; &#44396;&#44200;&#51648;&#47728; &#44544;&#50472;&#44032; &#44217;&#52432; &#52237;&#55180;&#45796;. &#49552;&#45149;&#50640; &#48372;&#46972;&#49353; &#51081;&#53356;&#44032; &#48264;&#51652;&#45796;.",
-        "&#52285;&#48150; &#44264;&#47785;&#50640;&#49436; &#51088;&#46041;&#52264; &#54756;&#46300;&#46972;&#51060;&#53944; &#48520;&#48731;&#51060; &#48317;&#47732;&#51012; &#49828;&#52824;&#47728; &#47688;&#52632;&#45796;.",
-        "&#47928;&#51109;&#51032; &#49688;&#50948;&#44032; &#45458;&#50500;&#51652;&#45796;. &#51060;&#45824;&#47196; &#47673;&#51648; 4&#51109;&#50640; &#45224;&#44600; &#44163;&#51064;&#51648; &#44208;&#45800;&#51060; &#54596;&#50836;&#54616;&#45796;.",
-        "&#44228;&#45800;&#52280;&#50640;&#49436; &#44592;&#52840; &#49548;&#47532;&#44032; &#46308;&#47160;&#45796;&#44032; &#51110;&#50500;&#46304;&#45796;."
-        ];
-        const SUPPLY_ROUTES = {
-        &#51649;&#51109;: { rate: 0.7, min: 40, max: 60, ok: "&#48708;&#54408; &#45824;&#51109;&#51012; &#54588;&#54644; &#49548;&#47144;&#51228; &#47532;&#48376;&#51012; &#52313;&#44220;&#45796;.", fail: "&#48708;&#54408; &#49688;&#47049; &#52264;&#51060; &#51060;&#50556;&#44592;&#44032; &#46024;&#45796;." },
-        &#50516;&#49884;&#51109;: { rate: 0.6, min: 30, max: 85, ok: "&#48316;&#47337;&#49884;&#51109; &#46263;&#44264;&#47785;&#50640;&#49436; &#51008;&#50612;&#47196; &#47532;&#48376;&#51012; &#44396;&#54664;&#45796;.", fail: "&#51452;&#48320; &#49884;&#49440;&#51060; &#45712;&#44788;&#51256; &#48712;&#49552;&#51004;&#47196; &#46028;&#50500;&#50772;&#45796;." },
-        &#50808;&#44368;: { rate: 0.85, min: 90, max: 100, ok: "&#49436;&#48169; &#51312;&#47141;&#51088; &#47336;&#53944;&#47196; &#49440;&#47749;&#54620; &#50808;&#44397;&#49328; &#47532;&#48376;&#44284; &#50669;&#51221;&#48372; &#48372;&#54840;&#47561;&#51012; &#54869;&#48372;&#54664;&#45796;.", fail: "&#51217;&#49440; &#51109;&#49548; &#44160;&#47928;&#51060; &#44053;&#54868;&#46104;&#50612; &#47932;&#47084;&#45228;&#45796;." }
-        };
-        function makeDefaultChar(id, name, role, bio) {
-        return {
+    function makeDefaultChar(id, name, role, bio) {
+      return {
         id, name, role, bio,
         asyncCount: 0, ink: 100, tickets: 1, riskMult: 1.0,
         intrusionShield: false, workActive: false, flippedInSession: false,
         lastSupplyAt: 0,
-        lastBanner: "&#53440;&#51088;&#44592; &#47532;&#48376;&#51012; &#51216;&#44160;&#54664;&#45796;. &#52285;&#48150;&#51032; &#48164;&#51008; &#44256;&#50836;&#54616;&#44256;, &#50896;&#44256;&#51648;&#45716; &#50500;&#51649; &#48708;&#50612; &#51080;&#45796;.",
+        lastBanner: "타자기 리본을 점검했다. 창밖의 밤은 고요하고, 원고지는 아직 비어 있다.",
         memos: [
-        { time: formatNow(), tag: "&#49884;&#49828;&#53596;", text: "&#48708;&#48128; &#47700;&#47784;&#51109;&#51060; &#44060;&#49444;&#46104;&#50632;&#49845;&#45768;&#45796;. &#47784;&#46304; &#45212;&#51077; &#48143; &#46497;&#48165; &#44592;&#47197;&#51060; &#51060;&#44275;&#50640; &#48372;&#44288;&#46121;&#45768;&#45796;." }
+          { time: formatNow(), tag: "시스템", text: "비밀 메모장이 개설되었습니다. 모든 난입 및 떡밥 기록이 이곳에 보관됩니다." }
         ]
-        };
-        }
-        function loadDB() {
-        try {
+      };
+    }
+
+    function loadDB() {
+      try {
         const raw = JSON.parse(localStorage.getItem(DB_KEY));
-        if (raw &amp;&amp; raw.chars &amp;&amp; raw.chars.length &gt; 0) return raw;
-        } catch (_) {}
-        const initChar = makeDefaultChar("char_1", "&#50500;&#47476;&#52852;&#46356;", "&#51064;&#49604;&#49548; &#49885;&#51088;&#44277;", "&#45217;&#51008; &#50640;&#47532;&#52852; &#53440;&#51088;&#44592;&#47484; &#48372;&#50976; &#51473;.");
-        return {
+        if (raw && raw.chars && raw.chars.length > 0) return raw;
+      } catch (_) {}
+      const initChar = makeDefaultChar("char_1", "아르카디", "인쇄소 식자공", "낡은 에리카 타자기를 보유 중.");
+      return {
         currentId: "char_1",
         chars: [initChar],
         notifications: []
-        };
-        }
-        let db = loadDB();
-        function saveDB() {
-        localStorage.setItem(DB_KEY, JSON.stringify(db));
-        }
-        function getCurChar() {
-        return db.chars.find(c =&gt; c.id === db.currentId) || db.chars[0];
-        }
-        function formatNow() {
-        const d = new Date();
-        return d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
-        }
-        function showToast(title, body) {
-        const box = document.getElementById("toast-banner");
-        document.getElementById("toast-title").textContent = title;
-        document.getElementById("toast-body").textContent = body;
-        box.style.display = "block";
-        clearTimeout(window._toastTimer);
-        window._toastTimer = setTimeout(() =&gt; { box.style.display = "none"; }, 4000);
-        }
-        function pushLogAndNotify(char, tag, text) {
-        const time = formatNow();
-        char.memos.unshift({ time, tag, text });
-        db.notifications.unshift({
+      };
+    }
+
+    let db = loadDB();
+
+    function saveDB() {
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    }
+
+    function getCurChar() {
+      return db.chars.find(c => c.id === db.currentId) || db.chars[0];
+    }
+
+    function formatNow() {
+      const d = new Date();
+      return d.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function showToast(title, body) {
+      const box = document.getElementById("toast-banner");
+      document.getElementById("toast-title").textContent = title;
+      document.getElementById("toast-body").textContent = body;
+      box.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { box.style.display = "none"; }, 4000);
+    }
+
+    function pushLogAndNotify(char, tag, text) {
+      const time = formatNow();
+      char.memos.unshift({ time, tag, text });
+      db.notifications.unshift({
         id: "noti_" + Date.now() + Math.random(),
         charName: char.name,
         time, tag, text,
         read: false
-        });
-        showToast("[" + char.name + " &middot; " + tag + "]", text);
-        }
-        function makeBar(ink) {
-        const c = Math.max(0, Math.min(100, ink));
-        const f = Math.round(c / 10);
-        return "[" + "&#9608;".repeat(f) + "&#9617;".repeat(10 - f) + "] " + c + "%";
-        }
-        function getChance(c) {
-        return Math.min(MAX_INTRUSION_CHANCE, Math.max(0.05, BASE_INTRUSION_CHANCE * c.riskMult));
-        }
-        function renderAll() {
-        const c = getCurChar();
-        // &#49345;&#45800; &#52880;&#47533;&#53552; &#49472;&#47113;&#53552;
-        const sel = document.getElementById("charSwitcher");
-        sel.innerHTML = db.chars.map(ch =&gt;
-        <option value="${ch.id}" c.id :>${ch.name}</option>
-        ).join("");
-        // HUD &#47116;&#45908;&#47553;
-        const badge = document.getElementById("hud-mode-badge");
-        badge.textContent = c.workActive ? "&#53440;&#51088; &#51089;&#50629;&#51473;" : "&#51104;&#48373;/&#51068;&#49345;";
-        badge.className = "badge " + (c.workActive ? "badge-work" : "badge-idle");
-        document.getElementById("hud-ink").textContent = makeBar(c.ink);
-        document.getElementById("hud-ticket").textContent = c.tickets + "&#51109;";
-        document.getElementById("hud-chance").textContent = c.intrusionShield
-        ? "0% (&#50808;&#44368;&#47732;&#51228;)"
-        : Math.round(getChance(c) * 100) + "% (x" + c.riskMult.toFixed(1) + ")";
-        document.getElementById("hud-banner").textContent = c.lastBanner;
-        document.getElementById("btn-work").textContent = c.workActive ? "&#51089;&#50629;&#51473;&#45800;" : "&#50896;&#44256;&#51665;&#54596; &#49884;&#51089;";
-        // &#48708;&#48128; &#47700;&#47784;&#51109; &#47116;&#45908;&#47553;
-        document.getElementById("memo-header-title").textContent = &#128274; ${c.name}&#51032; &#48708;&#48128; &#47700;&#47784;&#51109;;
-        document.getElementById("memo-bio-box").textContent = [&#49888;&#48516;] ${c.role || "&#48120;&#44592;&#51116;"} &mdash; ${c.bio || "&#49548;&#44060;&#44544; &#50630;&#51020;"};
-        document.getElementById("memo-log-list").innerHTML = c.memos.map(m =&gt;
-    </p>
-    <div class="log-item">
-        <div class="log-meta">
-            <span class="log-tag">[${m.tag}]</span><span>${m.time}</span>
-        </div>
-        <div style="font-size:13px;">${m.text}</div>
-    </div>).join("");
-    // &#54532;&#47196;&#54596; &#51077;&#47141;&#52285; &#46041;&#44592;&#54868;
-    document.getElementById("prof-name").value = c.name;
-    document.getElementById("prof-role").value = c.role;
-    document.getElementById("prof-bio").value = c.bio;
-    // &#50508;&#47548;&#54632; &amp; &#51069;&#51648; &#50506;&#51020; &#48195;&#51648;
-    const unreadCount = db.notifications.filter(n =&gt; !n.read).length;
-    const navBadge = document.getElementById("nav-unread-badge");
-    if (unreadCount &gt; 0) {
-    navBadge.style.display = "inline-block";
-    navBadge.textContent = unreadCount;
-    } else {
-    navBadge.style.display = "none";
+      });
+      showToast("[" + char.name + " · " + tag + "]", text);
     }
-    const notiList = document.getElementById("noti-list");
-    if (db.notifications.length === 0) {
-    notiList.innerHTML = <div style="color:#a8a29e; font-size:12.5px;">&#49688;&#49888;&#46108; &#50508;&#47548;&#51060; &#50630;&#49845;&#45768;&#45796;.</div>;
-    } else {
-    notiList.innerHTML = db.notifications.map(n =&gt; <div class="log-item" style="${n.read ? 'opacity:0.65;' : 'border-color:#991b1b;'}">
-        <div class="log-meta"> <span>${!n.read ? '<span class="unread-dot"></span>' : ''}<strong style="color:#fca5a5;">${n.charName}</strong> &middot; <span class="log-tag">${n.tag}</span></span> <span>${n.time}</span> </div>
-        <div style="font-size:12.5px;">${n.text}</div>
-    </div>).join("");
-    }
-    }
-    function switchTab(tabName) {
-    document.querySelectorAll(".tab-page").forEach(p =&gt; p.classList.remove("active"));
-    document.getElementById("tab-" + tabName).classList.add("active");
-    document.querySelectorAll(".nav-btn").forEach(b =&gt; {
-    b.classList.toggle("active", b.dataset.tab === tabName);
-    });
-    if (tabName === "noti") {
-    markAllRead();
-    }
-    }
-    function switchCharacter(id) {
-    db.currentId = id;
-    saveDB();
-    renderAll();
-    }
-    function toggleWork() {
-    const c = getCurChar();
-    if (!c.workActive &amp;&amp; c.ink 0 || c.flippedInSession) {
-    c.lastBanner = "&#47532;&#48376;&#46244;&#51665;&#44592;&#45716; &#51081;&#53356; 0%&#51068; &#46412; &#49464;&#49496;&#45817; 1&#54924;&#47564; &#44032;&#45733;&#54633;&#45768;&#45796;.";
-    } else {
-    c.ink = 15;
-    c.flippedInSession = true;
-    c.lastBanner = "&#47532;&#48376;&#51012; &#46244;&#51665;&#50612; +15% &#51076;&#49884; &#54869;&#48372;! (&#44544;&#51088; &#55120;&#47548; &#51452;&#51032;)";
-    }
-    saveDB(); renderAll();
-    }
-    function useCamo() {
-    const c = getCurChar();
-    if (c.tickets 0) {
-    c.tickets -= 1;
-    msg = "[KGB &#48520;&#49884; &#44160;&#47928;] &#51217;&#49440; &#50516;&#54840;&#54364;&#47484; &#44553;&#55176; &#54028;&#44592;&#54664;&#45796;. (&#51312;&#45804; &#54000;&#53011; -1&#51109; &#47792;&#49688;)";
-    } else {
-    c.ink = Math.max(0, c.ink - 18);
-    msg = "[KGB &#48520;&#49884; &#44160;&#47928; -18%] &#47792;&#49688;&#46112; &#48372;&#44553;&#54364; &#45824;&#49888; &#47673;&#51648; &#47945;&#52824;&#47484; &#45212;&#47196;&#50640; &#53468;&#50912;&#45796;.";
-    }
-    } else {
-    const heavyDrop = Math.floor(Math.random() * 11) + 20;
-    c.ink = Math.max(0, c.ink - heavyDrop);
-    msg = [KGB &#44553;&#49845; &#44221;&#48372; -${heavyDrop}%] &#48156;&#51088;&#44397; &#49548;&#47532;&#50640; &#47673;&#51648;&#50752; &#51064;&#49604; &#50896;&#44256;&#47484; &#50500;&#44417;&#51060;&#50640; &#44553;&#55176; &#53468;&#50912;&#45796;.;
-    }
-    } else {
-    const drop = Math.floor(Math.random() * 11) + 6;
-    c.ink = Math.max(0, c.ink - drop);
-    const ev = SYNC_EVENTS[Math.floor(Math.random() * SYNC_EVENTS.length)];
-    msg = [&#51089;&#50629; &#45212;&#51077;: &#51081;&#53356; -${drop}%] ${ev};
-    }
-    c.lastBanner = msg;
-    pushLogAndNotify(c, "&#45212;&#51077; &#44592;&#47197;", msg);
-    } else {
-    c.lastBanner = "&#53440;&#51088;&#44592; &#49548;&#47532;&#44032; &#48169; &#50504;&#51012; &#52292;&#50868;&#45796;. &#45796;&#54665;&#55176; &#50808;&#48512;&#51032; &#51060;&#49345; &#51669;&#54980;&#45716; &#44048;&#51648;&#46104;&#51648; &#50506;&#50520;&#45796;.";
-    }
-    } else {
-    const prevSteps = Math.floor(c.asyncCount / ASYNC_INTERVAL);
-    c.asyncCount += count;
-    const newSteps = Math.floor(c.asyncCount / ASYNC_INTERVAL);
-    const earned = newSteps - prevSteps;
-    if (earned &gt; 0) {
-    let gainedTickets = 0;
-    for (let i = 0; i 0 ? [&#51312;&#45804; &#54000;&#53011; +${gainedTickets}!] : "";
-    const finalMsg = hook + ticketTxt;
-    c.lastBanner = finalMsg;
-    pushLogAndNotify(c, "&#51217;&#49440; &#46497;&#48165;", finalMsg);
-    } else {
-    const remain = ASYNC_INTERVAL - (c.asyncCount % ASYNC_INTERVAL);
-    c.lastBanner = [+${count}&#54924; &#44592;&#47197;&#46120;] &#45796;&#51020; &#51217;&#49440; &#46497;&#48165;&#44620;&#51648; ${remain}&#54924; &#45224;&#50520;&#49845;&#45768;&#45796;.;
-    }
-    }
-    saveDB(); renderAll();
-    }
-    function recordManual() {
-    const inp = document.getElementById("manual-num");
-    const val = parseInt(inp.value, 10);
-    if (!val || val {
-    showToast("[&#50577;&#49885; &#48373;&#49324; &#50756;&#47308;]", "&#54532;&#47196;&#54596; &#50577;&#49885;&#51060; &#53364;&#47549;&#48372;&#46300;&#50640; &#48373;&#49324;&#46104;&#50632;&#49845;&#45768;&#45796;.");
-    });
-    }
-    function markAllRead() {
-    db.notifications.forEach(n =&gt; n.read = true);
-    saveDB(); renderAll();
-    }
-    if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() =&gt; {});
-    }
-    renderAll();
-</body>
 
-</html>
+    function makeBar(ink) {
+      const c = Math.max(0, Math.min(100, ink));
+      const f = Math.round(c / 10);
+      return "[" + "█".repeat(f) + "░".repeat(10 - f) + "] " + c + "%";
+    }
+
+    function getChance(c) {
+      return Math.min(MAX_INTRUSION_CHANCE, Math.max(0.05, BASE_INTRUSION_CHANCE * c.riskMult));
+    }
+
+    function renderAll() {
+      const c = getCurChar();
+      const sel = document.getElementById("charSwitcher");
+      sel.innerHTML = db.chars.map(ch =>
+        `<option value="${ch.id}" ${ch.id === c.id ? "selected" : ""}>${ch.name}</option>`
+      ).join("");
+
+      const badge = document.getElementById("hud-mode-badge");
+      badge.textContent = c.workActive ? "타자 작업중" : "잠복/일상";
+      badge.className = "badge " + (c.workActive ? "badge-work" : "badge-idle");
+      document.getElementById("hud-ink").textContent = makeBar(c.ink);
+      document.getElementById("hud-ticket").textContent = c.tickets + "장";
+      document.getElementById("hud-chance").textContent = c.intrusionShield
+        ? "0% (외교면제)"
+        : Math.round(getChance(c) * 100) + "% (x" + c.riskMult.toFixed(1) + ")";
+      document.getElementById("hud-banner").textContent = c.lastBanner;
+      document.getElementById("btn-work").textContent = c.workActive ? "작업중단" : "원고집필 시작";
+
+      document.getElementById("memo-header-title").textContent = `🔒 ${c.name}의 비밀 메모장`;
+      document.getElementById("memo-bio-box").textContent = `[신분] ${c.role || "미기재"} — ${c.bio || "소개글 없음"}`;
+      document.getElementById("memo-log-list").innerHTML = c.memos.map(m => `
+        <div class="log-item">
+          <div class="log-meta"><span class="log-tag">[${m.tag}]</span><span>${m.time}</span></div>
+          <div style="font-size:13px;">${m.text}</div>
+        </div>
+      `).join("");
+
+      document.getElementById("prof-name").value = c.name;
+      document.getElementById("prof-role").value = c.role;
+      document.getElementById("prof-bio").value = c.bio;
+
+      const unreadCount = db.notifications.filter(n => !n.read).length;
+      const navBadge = document.getElementById("nav-unread-badge");
+      if (unreadCount > 0) {
+        navBadge.style.display = "inline-block";
+        navBadge.textContent = unreadCount;
+      } else {
+        navBadge.style.display = "none";
+      }
+
+      const notiList = document.getElementById("noti-list");
+      if (db.notifications.length === 0) {
+        notiList.innerHTML = `<div style="color:#a8a29e; font-size:12.5px;">수신된 알림이 없습니다.</div>`;
+      } else {
+        notiList.innerHTML = db.notifications.map(n => `
+          <div class="log-item" style="${n.read ? 'opacity:0.65;' : 'border-color:#991b1b;'}">
+            <div class="log-meta">
+              <span>${!n.read ? '<span class="unread-dot"></span>' : ''}<strong style="color:#fca5a5;">${n.charName}</strong> · <span class="log-tag">${n.tag}</span></span>
+              <span>${n.time}</span>
+            </div>
+            <div style="font-size:12.5px;">${n.text}</div>
+          </div>
+        `).join("");
+      }
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll(".tab-page").forEach(p => p.classList.remove("active"));
+      document.getElementById("tab-" + tabName).classList.add("active");
+      document.querySelectorAll(".nav-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.tab === tabName);
+      });
+      if (tabName === "noti") markAllRead();
+    }
+
+    function switchCharacter(id) {
+      db.currentId = id;
+      saveDB();
+      renderAll();
+    }
+
+    function toggleWork() {
+      const c = getCurChar();
+      if (!c.workActive && c.ink <= 0) {
+        c.lastBanner = "잉크가 0%입니다. 조달하거나 리본뒤집기를 먼저 하세요.";
+      } else {
+        c.workActive = !c.workActive;
+        c.flippedInSession = false;
+        c.lastBanner = c.workActive
+          ? "원고 작업 세션 시작! 활동 기록 시 난입 판정이 적용됩니다."
+          : "작업 세션 종료. 잠복/일상 모드로 전환되었습니다.";
+      }
+      saveDB(); renderAll();
+    }
+
+    function flipRibbon() {
+      const c = getCurChar();
+      if (c.ink > 0 || c.flippedInSession) {
+        c.lastBanner = "리본뒤집기는 잉크 0%일 때 세션당 1회만 가능합니다.";
+      } else {
+        c.ink = 15;
+        c.flippedInSession = true;
+        c.lastBanner = "리본을 뒤집어 +15% 임시 확보! (글자 흐림 주의)";
+      }
+      saveDB(); renderAll();
+    }
+
+    function useCamo() {
+      const c = getCurChar();
+      if (c.tickets <= 0) {
+        c.lastBanner = "잠복위장에 필요한 조달 티켓(1장)이 없습니다.";
+      } else if (c.riskMult <= 0.5) {
+        c.lastBanner = "이미 잠복위장 상태입니다. (난입 확률 최저 10%)";
+      } else {
+        c.tickets -= 1;
+        c.riskMult = 0.5;
+        c.lastBanner = "[잠복위장 완료] 티켓 1장을 써서 흔적을 지웠다. 난입 확률이 10%로 감소!";
+      }
+      saveDB(); renderAll();
+    }
+
+    function doSupply(route) {
+      const c = getCurChar();
+      const info = SUPPLY_ROUTES[route];
+      const now = Date.now();
+      if (c.tickets <= 0) {
+        c.lastBanner = "조달 티켓이 없습니다.";
+      } else if (now - c.lastSupplyAt < SUPPLY_COOLDOWN_MS) {
+        const remMin = Math.ceil((SUPPLY_COOLDOWN_MS - (now - c.lastSupplyAt)) / 60000);
+        c.lastBanner = "조달 쿨타임 중입니다. 약 " + remMin + "분 후 재시도 가능.";
+      } else {
+        c.tickets -= 1;
+        c.lastSupplyAt = now;
+        if (Math.random() < info.rate) {
+          const gain = Math.floor(Math.random() * (info.max - info.min + 1)) + info.min;
+          c.ink = Math.min(100, c.ink + gain);
+          c.riskMult = 1.0;
+          if (route === "외교") c.intrusionShield = true;
+          c.lastBanner = `[${route} 성공 +${gain}%] ${info.ok}`;
+        } else {
+          c.riskMult = Math.min(3.2, Number((c.riskMult * 1.8).toFixed(2)));
+          c.lastBanner = `[${route} 실패] ${info.fail} (난입 배수 x${c.riskMult})`;
+        }
+}
+saveDB(); renderAll();
+}
+function recordActivity(count) {
+const c = getCurChar();
+if (c.workActive) {
+if (Math.random() < getChance()) {
+let msg = "";
+if (c.intrusionShield) {
+c.intrusionShield = false;
+msg = "[외교 역정보 발동] 서방 조력자가 흘린 가짜 정보 덕분에 KGB 검문망을 무사히 따돌렸다.";
+} else if (Math.random() < 0.3) {
+if (Math.random() < 0.5) {
+if (c.tickets > 0) {
+c.tickets -= 1;
+msg = "[KGB 불시 검문] 접선 암호표를 급히 파기했다. (조달 티켓 -1장 몰수)";
+} else {
+c.ink = Math.max(0, c.ink - 18);
+msg = "[KGB 불시 검문 -18%] 몰수될 보급표 대신 먹지 뭉치를 난로에 태웠다.";
+}
+} else {
+const heavyDrop = Math.floor(Math.random() * 11) + 20;
+c.ink = Math.max(0, c.ink - heavyDrop);
+msg = [KGB 급습 경보 -${heavyDrop}%] 발자국 소리에 먹지와 인쇄 원고를 아궁이에 급히 태웠다.;
+}
+} else {
+const drop = Math.floor(Math.random() * 11) + 6;
+c.ink = Math.max(0, c.ink - drop);
+const ev = SYNC_EVENTS[Math.floor(Math.random() * SYNC_EVENTS.length)];
+msg = [작업 난입: 잉크 -${drop}%] ${ev};
+}
+c.lastBanner = msg;
+pushLogAndNotify(c, "난입 기록", msg);
+} else {
+c.lastBanner = "타자기 소리가 방 안을 채운다. 다행히 외부의 이상 징후는 감지되지 않았다.";
+}
+} else {
+const prevSteps = Math.floor(c.asyncCount / ASYNC_INTERVAL);
+c.asyncCount += count;
+const newSteps = Math.floor(c.asyncCount / ASYNC_INTERVAL);
+const earned = newSteps - prevSteps;
+if (earned > 0) {
+let gainedTickets = 0;
+for (let i = 0; i < earned; i++) {
+if (Math.random() < TICKET_CHANCE) gainedTickets += 1;
+}
+c.tickets += gainedTickets;
+const hook = ASYNC_HOOKS[Math.floor(Math.random() * ASYNC_HOOKS.length)];
+const ticketTxt = gainedTickets > 0 ?  [조달 티켓 +${gainedTickets}!] : "";
+const finalMsg = hook + ticketTxt;
+c.lastBanner = finalMsg;
+pushLogAndNotify(c, "접선 떡밥", finalMsg);
+} else {
+const remain = ASYNC_INTERVAL - (c.asyncCount % ASYNC_INTERVAL);
+c.lastBanner = [+${count}회 기록됨] 다음 접선 떡밥까지 ${remain}회 남았습니다.;
+}
+}
+saveDB(); renderAll();
+}
+function recordManual() {
+const inp = document.getElementById("manual-num");
+const val = parseInt(inp.value, 10);
+if (!val || val <= 0) return;
+inp.value = "";
+recordActivity(val);
+}
+function addManualMemo() {
+const c = getCurChar();
+const inp = document.getElementById("memo-comment-input");
+const txt = inp.value.trim();
+if (!txt) return;
+inp.value = "";
+pushLogAndNotify(c, "직접 메모", txt);
+saveDB(); renderAll();
+}
+function saveProfile() {
+const c = getCurChar();
+c.name = document.getElementById("prof-name").value.trim() || c.name;
+c.role = document.getElementById("prof-role").value.trim();
+c.bio = document.getElementById("prof-bio").value.trim();
+saveDB(); renderAll();
+showToast("[프로필 저장]", ${c.name} 동지의 기록부가 갱신되었습니다.);
+}
+function createNewCharacter() {
+const name = document.getElementById("new-char-name").value.trim();
+if (!name) return alert("새 캐릭터 이름을 입력하세요.");
+const role = document.getElementById("new-char-role").value.trim();
+const newId = "char_" + Date.now();
+db.chars.push(makeDefaultChar(newId, name, role, ""));
+db.currentId = newId;
+document.getElementById("new-char-name").value = "";
+document.getElementById("new-char-role").value = "";
+saveDB(); renderAll();
+showToast("[새 동지 합류]", ${name} 캐릭터로 전환되었습니다.);
+}
+function copyTemplate() {
+const txt = document.getElementById("profile-template").textContent;
+navigator.clipboard.writeText(txt).then(() => {
+showToast("[양식 복사 완료]", "프로필 양식이 클립보드에 복사되었습니다.");
+});
+}
+function markAllRead() {
+db.notifications.forEach(n => n.read = true);
+saveDB(); renderAll();
+}
+if ("serviceWorker" in navigator) {
+navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+renderAll();
