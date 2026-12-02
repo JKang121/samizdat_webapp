@@ -5,6 +5,12 @@
 <title>1966 사미즈다트</title>
 <link rel="manifest" href="manifest.json">
 <body>
-<script src="app.js?v=7"></script>
+<div id="err-box" style="color:#ff5555;background:#1a1412;padding:16px;font-weight:bold;white-space:pre-wrap;"></div>
+<script>
+window.onerror = function(msg, url, line, col) {
+  document.getElementById("err-box").textContent += "오류: " + msg + " (" + line + "번째 줄, " + col + "열)\n";
+};
+</script>
+<script src="app.js?v=8"></script>
 </body>
 </html>
