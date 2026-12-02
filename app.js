@@ -1123,7 +1123,7 @@ document.getElementById("btn-toggle-ms-form").onclick = () => {
 const box = document.getElementById("ms-write-box");
 box.style.display = box.style.display === "none" ? "block" : "none";
 };
-    document.getElementById("btn-submit-ms").onclick = async () => {
+        document.getElementById("btn-submit-ms").onclick = async () => {
       const c = getCurChar();
       if (!c) return alert("먼저 캐릭터를 선택하세요.");
       const authorPen = c.pen_name || "무명 동지";
@@ -1131,39 +1131,49 @@ box.style.display = box.style.display === "none" ? "block" : "none";
       const content = document.getElementById("ms-content-input").value.trim();
       if (!title || !content) return alert("원고 제목과 내용을 입력하세요.");
       await sb.from("manuscripts").insert({ user_id: state.user.id, pen_name: authorPen, title: title, content: content });
-      document.getElementById("ms-title-input").value = ""; document.getElementById("ms-content-input").value = "";
+      document.getElementById("ms-title-input").value = "";
+      document.getElementById("ms-content-input").value = "";
       document.getElementById("ms-write-box").style.display = "none";
       await notifyEveryone(authorPen, "새 원고 게재", "「" + title + "」 원고가 배포되었습니다.", "manuscript", "");
       await recordActivity(c, 1);
       await syncAllData();
     };
 
-document.getElementById("btn-toggle-notice-form").onclick = () => {
-const box = document.getElementById("notice-write-box");
-box.style.display = box.style.display === "none" ? "block" : "none";
-};
-document.getElementById("btn-submit-notice").onclick = async () => {
-const title = document.getElementById("notice-title-input").value.trim();
-const content = document.getElementById("notice-content-input").value.trim();
-if (!title || !content) return alert("제목과 내용을 입력하세요.");
-await sb.from("notices").insert({ author_id: state.user.id, title: title, content: content });
-document.getElementById("notice-title-input").value = ""; document.getElementById("notice-content-input").value = "";
-document.getElementById("notice-write-box").style.display = "none";
-await syncAllData();
-};
-document.getElementById("btn-read-all").onclick = async () => {
-if (!state.user) return;
-await sb.from("notifications").update({ is_read: true }).eq("user_id", state.user.id);
-await syncAllData();
-};
-}
-injectStyles(); injectMoreStyles(); buildUI(); bindEvents();
-if (state.user) {
-document.getElementById("view-auth").style.display = "none";
-document.getElementById("app-shell").style.display = "block";
-syncAllData();
-} else {
-document.getElementById("view-auth").style.display = "flex";
-document.getElementById("app-shell").style.display = "none";
-}
+    document.getElementById("btn-toggle-notice-form").onclick = () => {
+      const box = document.getElementById("notice-write-box");
+      box.style.display = box.style.display === "none" ? "block" : "none";
+    };
+
+    document.getElementById("btn-submit-notice").onclick = async () => {
+      const title = document.getElementById("notice-title-input").value.trim();
+      const content = document.getElementById("notice-content-input").value.trim();
+      if (!title || !content) return alert("제목과 내용을 입력하세요.");
+      await sb.from("notices").insert({ author_id: state.user.id, title: title, content: content });
+      document.getElementById("notice-title-input").value = "";
+      document.getElementById("notice-content-input").value = "";
+      document.getElementById("notice-write-box").style.display = "none";
+      await syncAllData();
+    };
+
+    document.getElementById("btn-read-all").onclick = async () => {
+      if (!state.user) return;
+      await sb.from("notifications").update({ is_read: true }).eq("user_id", state.user.id);
+      await syncAllData();
+    };
+  }
+
+  injectStyles();
+  injectMoreStyles();
+  buildUI();
+  bindEvents();
+
+  if (state.user) {
+    document.getElementById("view-auth").style.display = "none";
+    document.getElementById("app-shell").style.display = "block";
+    syncAllData();
+  } else {
+    document.getElementById("view-auth").style.display = "flex";
+    document.getElementById("app-shell").style.display = "none";
+  }
 })();
+
