@@ -103,7 +103,7 @@
     memos: [], notices: [], notifications: [],
     rooms: [], currentRoomId: null, messages: [],
     manuscripts: [], worldEvent: null,
-    hudExpanded: false, formMode: "edit", tempPhoto: ""
+    hudExpanded: false, dmExpanded: false, formMode: "edit", tempPhoto: ""
   };
 
  //PT3
@@ -540,7 +540,7 @@
   }
 
   // 전체 동지 알림함 발송 (채팅 발언, 새 원고 게재용)
-  async function notifyEveryone(senderName, tag, text) {
+    async function notifyEveryone(senderName, tag, text, targetView = "", targetId = "") {
     await fetch(SUPABASE_URL + "/rest/v1/rpc/broadcast_notification", {
       method: "POST",
       headers: {
@@ -548,9 +548,13 @@
         "Authorization": "Bearer " + (currentSession ? currentSession.access_token : SUPABASE_ANON_KEY),
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ p_char_name: senderName, p_tag: tag, p_content: text })
+      body: JSON.stringify({
+        p_char_name: senderName, p_tag: tag, p_content: text,
+        p_target_view: targetView, p_target_id: targetId
+      })
     });
   }
+
 
   async function updateCharField(char, patch) {
     Object.assign(char, patch);
@@ -688,29 +692,40 @@
       ]));
     });
 
-    // 채팅방 탭 및 1:1 대상 셀렉트 렌더링
+        // 단체방 최상단 고정 + 최신 밀담방 정렬
+    const groupRooms = state.rooms.filter(r => r.room_type !== "dm");
+    const dmRooms = state.rooms.filter(r => r.room_type === "dm").slice().reverse();
+    const visibleDms = state.dmExpanded ? dmRooms : dmRooms.slice(0, 10);
+    const orderedRooms = [...groupRooms, ...visibleDms];
+
+    // 모바일 채팅방 칩 렌더링
     const roomTabs = document.getElementById("chat-room-tabs");
     roomTabs.textContent = "";
-    state.rooms.forEach(r => {
+    orderedRooms.forEach(r => {
       roomTabs.appendChild(el("button", {
         className: "room-chip" + (r.id === state.currentRoomId ? " active" : ""),
         text: (r.room_type === "dm" ? "🔒 " : "📢 ") + r.title,
         onclick: async () => { state.currentRoomId = r.id; await syncAllData(); }
       }));
     });
+    if (dmRooms.length > 10) {
+      roomTabs.appendChild(el("button", {
+        className: "room-chip",
+        style: "border-color:#fcd34d; color:#fcd34d;",
+        text: state.dmExpanded ? "▲ 접기" : ("▼ 이전 밀담 +" + (dmRooms.length - 10) + "개"),
+        onclick: () => { state.dmExpanded = !state.dmExpanded; renderAll(); }
+      }));
+    }
 
-    const dmSel = document.getElementById("dm-target-select");
-    dmSel.textContent = "";
-    state.allChars.filter(ch => !c || ch.id !== c.id).forEach(ch => {
-      dmSel.appendChild(el("option", { value: ch.id, text: ch.name + " (" + (ch.role || "동지") + ")" }));
-    });
-        // PC 우측 고정 채팅 목록 및 1:1 대상 셀렉트 렌더링
-        // PC 우측 고정 채팅 목록 (단체방 + 1:1 방 + 새 1:1 상대 목록 일렬 배치)
+    // PC 우측 고정 채팅 목록 (단체방 최상단 고정 + 밀담방 개설 세계관 일자 + 10개 초과 접기)
     const pcRoomList = document.getElementById("pc-chat-room-list");
     if (pcRoomList) {
       pcRoomList.textContent = "";
-      state.rooms.forEach(r => {
+      orderedRooms.forEach(r => {
         const isAct = r.id === state.currentRoomId;
+        const subTxt = r.room_type === "dm"
+          ? ("개설일: " + (r.world_date || "1966년 기록"))
+          : "전체 동지 단체 채널 (상단 고정)";
         pcRoomList.appendChild(el("div", {
           className: "pc-room-item" + (isAct ? " active" : ""),
           onclick: async () => { state.currentRoomId = r.id; switchView("chat"); await syncAllData(); }
@@ -718,12 +733,20 @@
           el("div", { className: "pc-room-icon", text: r.room_type === "dm" ? "🔒" : "📢" }),
           el("div", { style: "flex:1; overflow:hidden;" }, [
             el("div", { style: "font-weight:700; font-size:13px; color:#f5ebd6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;", text: r.title }),
-            el("div", { style: "font-size:11px; color:#a8a29e;", text: r.room_type === "dm" ? "1:1 밀담 채널" : "전체 동지 단체방" })
+            el("div", { style: "font-size:11px; color:#a8a29e;", text: subTxt })
           ])
         ]));
       });
 
-      // 다른 캐릭터와 바로 1:1 밀담 개설 버튼 목록
+      if (dmRooms.length > 10) {
+        pcRoomList.appendChild(el("button", {
+          className: "btn btn-dark",
+          style: "width:100%; margin-bottom:8px; font-size:11.5px; color:#fcd34d;",
+          text: state.dmExpanded ? "▲ 밀담방 목록 접기 (최신 10개만 보기)" : ("▼ 이전 밀담방 " + (dmRooms.length - 10) + "개 더보기"),
+          onclick: () => { state.dmExpanded = !state.dmExpanded; renderAll(); }
+        }));
+      }
+
       const others = state.allChars.filter(ch => !c || ch.id !== c.id);
       if (others.length > 0) {
         pcRoomList.appendChild(el("div", { style: "font-size:11px; color:#a8a29e; margin:10px 0 6px; padding-top:8px; border-top:1px dashed #3f2e26;", text: "동지 선택하여 새 1:1 밀담 시작" }));
@@ -736,7 +759,9 @@
             onclick: async () => {
               if (!c) return;
               const title = c.name + " ↔ " + ch.name + " 밀담";
-              const { data: room } = await sb.from("chat_rooms").insert({ room_type: "dm", title: title, char1_id: c.id, char2_id: ch.id }).select().single();
+              const { data: room } = await sb.from("chat_rooms").insert({
+                room_type: "dm", title: title, char1_id: c.id, char2_id: ch.id, world_date: getWorldDateKST()
+              }).select().single();
               if (room) { state.currentRoomId = room.id; switchView("chat"); await syncAllData(); }
             }
           }, [
@@ -749,6 +774,7 @@
         });
       }
     }
+
 
 
     const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
@@ -804,7 +830,7 @@
     topBadge.textContent = unread;
     topBadge.style.display = unread > 0 ? "inline-block" : "none";
 
-    const notiList = document.getElementById("noti-list");
+        const notiList = document.getElementById("noti-list");
     notiList.textContent = "";
     if (state.notifications.length === 0) {
       notiList.appendChild(el("div", { style: "color:#a8a29e; font-size:12.5px;", text: "수신된 알림이 없습니다." }));
@@ -815,7 +841,23 @@
         left.appendChild(el("strong", { style: "color:#fca5a5;", text: n.char_name }));
         left.appendChild(document.createTextNode(" · "));
         left.appendChild(el("span", { className: "log-tag", text: n.tag }));
-        notiList.appendChild(el("div", { className: "log-item", style: n.is_read ? "opacity:0.65;" : "border-color:#991b1b;" }, [
+
+        const hasLink = n.target_view === "chat" || n.target_view === "manuscript";
+        if (hasLink) {
+          left.appendChild(el("span", { style: "margin-left:6px; font-size:10.5px; color:#fcd34d;", text: "[클릭하여 이동 →]" }));
+        }
+
+        notiList.appendChild(el("div", {
+          className: "log-item",
+          style: (n.is_read ? "opacity:0.75;" : "border-color:#991b1b;") + (hasLink ? "cursor:pointer;" : ""),
+          onclick: async () => {
+            if (!hasLink) return;
+            await sb.from("notifications").update({ is_read: true }).eq("id", n.id);
+            if (n.target_view === "chat" && n.target_id) state.currentRoomId = n.target_id;
+            switchView(n.target_view);
+            await syncAllData();
+          }
+        }, [
           el("div", { className: "log-meta" }, [left, el("span", { text: fmtDate(n.created_at) })]),
           el("div", { style: "font-size:12.5px;", text: n.content })
         ]));
@@ -1016,16 +1058,28 @@ showToast("[캐릭터 삭제 완료]", c.name + " 기록이 말소되었습니�
 await syncAllData(); switchView("main");
 };
 
-document.getElementById("btn-send-chat").onclick = async () => {
-const c = getCurChar(); const inp = document.getElementById("chat-msg-input"); const txt = inp.value.trim();
-const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
-if (!c || !curRoom || !txt) return;
-inp.value = "";
-await sb.from("chat_messages").insert({ room_id: curRoom.id, sender_char_id: c.id, sender_name: c.name, sender_photo: c.photo || "", content: txt });
-await notifyEveryone(c.name, "채팅 · " + curRoom.title, txt);
-await recordActivity(c, 1);
-await syncAllData();
-};
+    document.getElementById("btn-create-dm").onclick = async () => {
+      const c = getCurChar(); const targetId = document.getElementById("dm-target-select").value;
+      const target = state.allChars.find(ch => ch.id === targetId);
+      if (!c || !target) return alert("대화할 상대 캐릭터를 선택하세요.");
+      const title = c.name + " ↔ " + target.name + " 밀담";
+      const { data: room } = await sb.from("chat_rooms").insert({
+        room_type: "dm", title: title, char1_id: c.id, char2_id: target.id, world_date: getWorldDateKST()
+      }).select().single();
+      if (room) { state.currentRoomId = room.id; await syncAllData(); }
+    };
+
+    document.getElementById("btn-send-chat").onclick = async () => {
+      const c = getCurChar(); const inp = document.getElementById("chat-msg-input"); const txt = inp.value.trim();
+      const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
+      if (!c || !curRoom || !txt) return;
+      inp.value = "";
+      await sb.from("chat_messages").insert({ room_id: curRoom.id, sender_char_id: c.id, sender_name: c.name, sender_photo: c.photo || "", content: txt });
+      await notifyEveryone(c.name, "채팅 · " + curRoom.title, txt, "chat", curRoom.id);
+      await recordActivity(c, 1);
+      await syncAllData();
+    };
+
 // 원고 게시판 작성 (필명 자동 표기 + 전체 알림함 발송 + 활동 1회 자동 연동)
 document.getElementById("btn-toggle-ms-form").onclick = () => {
 const box = document.getElementById("ms-write-box");
