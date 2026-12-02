@@ -1,7 +1,7 @@
 (function() {
   // ★ 아래 두 줄에 본인의 Supabase URL과 공개 키(anon/publishable)를 넣으세요!
-  const SUPABASE_URL = "YOUR_SUPABASE_URL";
-  const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+  const SUPABASE_URL = "https://nlydlovtxwoqdgbiexyx.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_v5e5KaF2IcSs5aOhRocvFQ_chghQKEZ";
 
   // 외부 CDN 없이 브라우저 기본 fetch로 작동하는 초경량 Supabase 클라이언트
   const SESSION_KEY = "sd_sb_session_v1";
