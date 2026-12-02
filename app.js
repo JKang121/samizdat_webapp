@@ -267,7 +267,7 @@
     document.body.append(viewAuth, appShell);
   }
   function getCurChar() {
-    return state.chars.find(c => c.id === state.currentCharId) || state.chars || null;
+    return state.chars.find(c => c.id === state.currentCharId) || state.chars[0] || null;
   }
 
   function showToast(title, body) {
@@ -306,7 +306,7 @@
       state.currentCharId = null;
       openCharForm("create");
     } else if (!state.currentCharId || !state.chars.some(c => c.id === state.currentCharId)) {
-      state.currentCharId = state.chars.id;
+      state.currentCharId = state.chars[0].id;
     }
 
     const cur = getCurChar();
