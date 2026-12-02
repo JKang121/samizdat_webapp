@@ -777,7 +777,7 @@
           ]));
         });
       }
-
+    }
 
     const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
     document.getElementById("chat-room-title").textContent = curRoom ? ("현재 채널: " + curRoom.title) : "";
