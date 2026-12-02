@@ -1,9 +1,76 @@
 (function() {
-  // ★ 아래 두 줄에 본인의 Supabase Project URL과 anon public 키를 붙여넣으세요!
-  const SUPABASE_URL = "https://nlydlovtxwoqdgbiexyx.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_v5e5KaF2IcSs5aOhRocvFQ_chghQKEZ";
+  // ★ 아래 두 줄에 본인의 Supabase URL과 공개 키(anon/publishable)를 넣으세요!
+  const SUPABASE_URL = "YOUR_SUPABASE_URL";
+  const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
 
-  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  // 외부 CDN 없이 브라우저 기본 fetch로 작동하는 초경량 Supabase 클라이언트
+  const SESSION_KEY = "sd_sb_session_v1";
+  let currentSession = (() => {
+    try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (_) { return null; }
+  })();
+
+  function saveSession(sess) {
+    currentSession = sess;
+    if (sess) localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+    else localStorage.removeItem(SESSION_KEY);
+  }
+
+  async function sbAuthReq(path, body) {
+    const res = await fetch(SUPABASE_URL + "/auth/v1" + path, {
+      method: "POST",
+      headers: { "apikey": SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+    const data = await res.json();
+    if (!res.ok) return { data: null, error: { message: data.error_description || data.msg || data.message || "인증 오류" } };
+    if (data.access_token) saveSession(data);
+    return { data, error: null };
+  }
+
+  function sbFrom(table) {
+    let query = [];
+    let method = "GET";
+    let payload = null;
+    let singleMode = false;
+
+    const builder = {
+      select(cols = "*") { query.push("select=" + encodeURIComponent(cols)); return builder; },
+      eq(col, val) { query.push(encodeURIComponent(col) + "=eq." + encodeURIComponent(val)); return builder; },
+      order(col, opt = {}) { query.push("order=" + encodeURIComponent(col) + "." + (opt.ascending === false ? "desc" : "asc")); return builder; },
+      single() { singleMode = true; return builder; },
+      maybeSingle() { singleMode = true; return builder; },
+      insert(obj) { method = "POST"; payload = obj; return builder; },
+      update(obj) { method = "PATCH"; payload = obj; return builder; },
+      async then(resolve) {
+        const token = currentSession ? currentSession.access_token : SUPABASE_ANON_KEY;
+        const headers = {
+          "apikey": SUPABASE_ANON_KEY,
+          "Authorization": "Bearer " + token,
+          "Content-Type": "application/json",
+          "Prefer": "return=representation"
+        };
+        const url = SUPABASE_URL + "/rest/v1/" + table + (query.length ? "?" + query.join("&") : "");
+        try {
+          const res = await fetch(url, { method, headers, body: payload ? JSON.stringify(payload) : undefined });
+          const data = await res.json();
+          if (!res.ok) return resolve({ data: null, error: { message: data.message || "DB 오류" } });
+          return resolve({ data: singleMode ? (Array.isArray(data) ? data[0] || null : data) : data, error: null });
+        } catch (err) {
+          return resolve({ data: null, error: { message: err.message } });
+        }
+      }
+    };
+    return builder;
+  }
+
+  const sb = {
+    from: sbFrom,
+    auth: {
+      signInWithPassword: ({ email, password }) => sbAuthReq("/token?grant_type=password", { email, password }),
+      signUp: ({ email, password }) => sbAuthReq("/signup", { email, password }),
+      signOut: async () => { saveSession(null); location.reload(); }
+    }
+  };
 
   const ASYNC_INTERVAL = 10;
   const TICKET_CHANCE = 0.4;
@@ -34,17 +101,12 @@
   };
 
   let state = {
-    user: null, isAdmin: false, chars: [], currentCharId: null,
+    user: currentSession ? currentSession.user : null,
+    isAdmin: false, chars: [], currentCharId: null,
     memos: [], notices: [], notifications: [],
     hudExpanded: false, formMode: "edit", tempPhoto: ""
   };
-  function getWorldDateKST() {
-    const now = new Date();
-    const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
-    const kst = new Date(utcMs + (9 * 3600000));
-    const worldYear = kst.getFullYear() - 60;
-    return worldYear + "년 " + (kst.getMonth() + 1) + "월 " + kst.getDate() + "일";
-  }
+
 
   function el(tag, attrs, children) {
     const node = document.createElement(tag);
@@ -570,15 +632,35 @@
   }
 
   function bindEvents() {
-    document.getElementById("btn-login").onclick = async () => {
-      const { error } = await sb.auth.signInWithPassword({ email: document.getElementById("auth-email").value.trim(), password: document.getElementById("auth-pw").value });
-      if (error) alert("로그인 실패: " + error.message);
+        document.getElementById("btn-login").onclick = async () => {
+      const { data, error } = await sb.auth.signInWithPassword({
+        email: document.getElementById("auth-email").value.trim(),
+        password: document.getElementById("auth-pw").value
+      });
+      if (error) return alert("로그인 실패: " + error.message);
+      state.user = data.user;
+      document.getElementById("view-auth").style.display = "none";
+      document.getElementById("app-shell").style.display = "block";
+      await syncAllData();
     };
+
     document.getElementById("btn-signup").onclick = async () => {
-      const { error } = await sb.auth.signUp({ email: document.getElementById("auth-email").value.trim(), password: document.getElementById("auth-pw").value });
-      if (error) alert("가입 실패: " + error.message);
-      else showToast("[동지 등록 완료]", "기본 양식을 작성해 캐릭터를 등록하세요.");
+      const { data, error } = await sb.auth.signUp({
+        email: document.getElementById("auth-email").value.trim(),
+        password: document.getElementById("auth-pw").value
+      });
+      if (error) return alert("가입 실패: " + error.message);
+      if (data && data.user && data.access_token) {
+        state.user = data.user;
+        document.getElementById("view-auth").style.display = "none";
+        document.getElementById("app-shell").style.display = "block";
+        showToast("[동지 등록 완료]", "기본 양식을 작성해 캐릭터를 등록하세요.");
+        await syncAllData();
+      } else {
+        alert("가입 신청이 완료되었습니다. 로그인 버튼을 눌러 접속하세요.");
+      }
     };
+
     document.getElementById("btn-logout").onclick = () => sb.auth.signOut();
     document.getElementById("btn-open-drawer").onclick = () => setDrawer(true);
     document.getElementById("btn-close-drawer").onclick = () => setDrawer(false);
@@ -609,7 +691,7 @@
     };
 
     document.getElementById("prof-photo-input").onchange = (e) => {
-      const file = e.target.files; if (!file) return;
+      const file = e.target.files[0]; if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
         const img = new Image();
@@ -670,16 +752,16 @@
     };
   }
 
-  injectStyles(); buildUI(); bindEvents();
-sb.auth.onAuthStateChange(async (_event, session) => {
-state.user = session ? session.user : null;
-if (state.user) {
-document.getElementById("view-auth").style.display = "none";
-document.getElementById("app-shell").style.display = "block";
-await syncAllData();
-} else {
-document.getElementById("view-auth").style.display = "block";
-document.getElementById("app-shell").style.display = "none";
-}
-});
+  injectStyles();
+  buildUI();
+  bindEvents();
+
+  if (state.user) {
+    document.getElementById("view-auth").style.display = "none";
+    document.getElementById("app-shell").style.display = "block";
+    syncAllData();
+  } else {
+    document.getElementById("view-auth").style.display = "block";
+    document.getElementById("app-shell").style.display = "none";
+  }
 })();
