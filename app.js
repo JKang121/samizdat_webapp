@@ -261,8 +261,8 @@
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [el("span", { text: "★ 1966 사미즈다트 검문소" })]),
         el("p", { style: "font-size:12px; color:#a8a29e; margin-bottom:12px;", text: "지하 출판 기록소 접속을 위해 동지 계정을 인증하십시오." }),
-        el("label", { className: "field-lbl", text: "이메일 아이디" }),
-        el("input", { id: "auth-email", type: "email", placeholder: "example@samizdat.su" }),
+        el("label", { className: "field-lbl", text: "동지 아이디 (영문/숫자)" }),
+        el("input", { id: "auth-email", type: "text", placeholder: "예: samizdat" }),
         el("label", { className: "field-lbl", text: "비밀번호 (6자 이상)" }),
         el("input", { id: "auth-pw", type: "password", placeholder: "••••••" }),
         el("div", { className: "btn-row" }, [
@@ -708,10 +708,18 @@
   }
 
   function bindEvents() {
-        document.getElementById("btn-login").onclick = async () => {
+        function formatLoginId(raw) {
+      const clean = raw.trim().toLowerCase();
+      return clean.includes("@") ? clean : clean + "@samizdat.local";
+    }
+
+    document.getElementById("btn-login").onclick = async () => {
+      const rawId = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-pw").value;
+      if (!rawId || !password) return alert("아이디와 비밀번호를 입력하세요.");
       const { data, error } = await sb.auth.signInWithPassword({
-        email: document.getElementById("auth-email").value.trim(),
-        password: document.getElementById("auth-pw").value
+        email: formatLoginId(rawId),
+        password: password
       });
       if (error) return alert("로그인 실패: " + error.message);
       state.user = data.user;
@@ -721,9 +729,12 @@
     };
 
     document.getElementById("btn-signup").onclick = async () => {
+      const rawId = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-pw").value;
+      if (!rawId || password.length < 6) return alert("아이디와 6자 이상의 비밀번호를 입력하세요.");
       const { data, error } = await sb.auth.signUp({
-        email: document.getElementById("auth-email").value.trim(),
-        password: document.getElementById("auth-pw").value
+        email: formatLoginId(rawId),
+        password: password
       });
       if (error) return alert("가입 실패: " + error.message);
       if (data && data.user && data.access_token) {
@@ -733,7 +744,7 @@
         showToast("[동지 등록 완료]", "기본 양식을 작성해 캐릭터를 등록하세요.");
         await syncAllData();
       } else {
-        alert("가입 신청이 완료되었습니다. 로그인 버튼을 눌러 접속하세요.");
+        alert("가입이 완료되었습니다. 바로 로그인 버튼을 눌러 접속하세요.");
       }
     };
 
