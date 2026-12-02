@@ -1015,15 +1015,6 @@ state.currentCharId = null;
 showToast("[캐릭터 삭제 완료]", c.name + " 기록이 말소되었습니다.");
 await syncAllData(); switchView("main");
 };
-// 1:1 밀담 개설 및 채팅 전송 (전체 알림함 발송 + 활동 1회 자동 연동)
-    document.getElementById("btn-pc-create-dm").onclick = async () => {
-      const c = getCurChar(); const targetId = document.getElementById("pc-dm-target-select").value;
-      const target = state.allChars.find(ch => ch.id === targetId);
-      if (!c || !target) return alert("대화할 상대 캐릭터를 선택하세요.");
-      const title = c.name + " ↔ " + target.name + " 밀담";
-      const { data: room } = await sb.from("chat_rooms").insert({ room_type: "dm", title: title, char1_id: c.id, char2_id: target.id }).select().single();
-      if (room) { state.currentRoomId = room.id; switchView("chat"); await syncAllData(); }
-    };
 
 document.getElementById("btn-send-chat").onclick = async () => {
 const c = getCurChar(); const inp = document.getElementById("chat-msg-input"); const txt = inp.value.trim();
