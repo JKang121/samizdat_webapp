@@ -210,8 +210,6 @@
         el("input", { id: "auth-email", type: "text", placeholder: "예: arkady1966" }),
         el("label", { className: "field-lbl", text: "비밀번호 (6자 이상)" }),
         el("input", { id: "auth-pw", type: "password", placeholder: "••••••" }),
-        el("label", { className: "field-lbl", style: "color:#fcd34d;", text: "지하 출판 필명 (신규 등록 시 필수 · 원고 게시판 전용)" }),
-        el("input", { id: "auth-penname", type: "text", placeholder: "예: 까마귀, 북방의 시인 (프로필엔 비공개)" }),
         el("div", { className: "btn-row" }, [
           el("button", { id: "btn-login", className: "btn btn-red", style: "flex:1;", text: "접속(로그인)" }),
           el("button", { id: "btn-signup", className: "btn btn-gold", style: "flex:1;", text: "신규 동지 등록" })
@@ -380,7 +378,8 @@
           el("select", { id: "dm-target-select", style: "margin:0; flex:1;" }),
           el("button", { id: "btn-create-dm", className: "btn btn-gold", style: "white-space:nowrap;", text: "+ 1:1 밀담 개설" })
         ]),
-        el("div", { id: "chat-room-title", style: "font-size:12px; font-weight:700; color:#fcd34d; margin-bottom:6px;" }),
+        el("div", { id: "chat-room-title", style: "font-size:12px; font-weight:700; color:#fcd34d; margin-bottom:2px;" }),
+        el("div", { id: "chat-room-bg", style: "font-size:11.5px; color:#d6d3d1; background:#120d0b; border-left:2px solid #92400e; padding:4px 8px; margin-bottom:6px; display:none;" }),
         el("div", { id: "chat-msg-box", className: "chat-box" }),
         el("div", { style: "display:flex; gap:6px;" }, [
           el("input", { id: "chat-msg-input", type: "text", placeholder: "캐릭터로 발언하기...", style: "margin:0; flex:1;" }),
@@ -446,7 +445,18 @@
     const container = el("div", { className: "container" }, [viewMain, viewMySecret, viewProfile, viewChat, viewManuscript, viewNotice, viewNoti]);
     const mainStage = el("div", { className: "main-stage" }, [container]);
     const floatingHud = el("div", { id: "floating-hud" });
-    appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, mainStage, pcChatSidebar, floatingHud);
+         // 1:1 밀담방 개설 시 장소·시간 배경 입력 모달
+    const dmModal = el("div", { id: "dm-create-modal", style: "position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:calc(100% - 28px); max-width:400px; background:#1a1412; border:2px solid #991b1b; border-radius:8px; padding:16px; z-index:303; display:none;" }, [
+      el("div", { className: "card-title" }, [
+        el("span", { id: "dm-modal-title", text: "🔒 1:1 밀담 채널 개설" }),
+        el("button", { id: "btn-close-dm-modal", className: "btn btn-dark", style: "padding:2px 8px; font-size:11px;", text: "닫기" })
+      ]),
+      el("label", { className: "field-lbl", text: "장소 및 시간 배경 (선택 입력)" }),
+      el("input", { id: "dm-scene-input", type: "text", placeholder: "예: 자정 무렵, 레닌그라드 역 대합실 구석" }),
+      el("button", { id: "btn-confirm-dm", className: "btn btn-red", style: "width:100%;", text: "밀담방 열기" })
+    ]);
+
+    appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, mainStage, pcChatSidebar, dmModal, floatingHud);
     document.body.append(viewAuth, appShell);
   }
 
@@ -572,7 +582,7 @@
     state.tempPhoto = c ? (c.photo || "") : "";
     document.getElementById("prof-name").value = c ? (c.name || "") : "";
     document.getElementById("prof-role").value = c ? (c.role || "") : "";
-    document.getElementById("prof-penname").value = state.penName || "";
+    document.getElementById("prof-penname").value = c ? (c.pen_name || "") : "";
     document.getElementById("prof-keywords").value = c ? (c.keywords || "") : "";
     document.getElementById("prof-items").value = c ? (c.items || "") : "";
     document.getElementById("prof-bio").value = c ? (c.bio || "") : "";
@@ -747,6 +757,7 @@
         }));
       }
 
+            // PC 사이드바 하단: 다른 캐릭터 클릭 시 장소·시간 배경 설정 모달 열기
       const others = state.allChars.filter(ch => !c || ch.id !== c.id);
       if (others.length > 0) {
         pcRoomList.appendChild(el("div", { style: "font-size:11px; color:#a8a29e; margin:10px 0 6px; padding-top:8px; border-top:1px dashed #3f2e26;", text: "동지 선택하여 새 1:1 밀담 시작" }));
@@ -756,14 +767,7 @@
             : el("div", { className: "pc-room-icon", text: ch.name.slice(0, 1) });
           pcRoomList.appendChild(el("div", {
             className: "pc-room-item",
-            onclick: async () => {
-              if (!c) return;
-              const title = c.name + " ↔ " + ch.name + " 밀담";
-              const { data: room } = await sb.from("chat_rooms").insert({
-                room_type: "dm", title: title, char1_id: c.id, char2_id: ch.id, world_date: getWorldDateKST()
-              }).select().single();
-              if (room) { state.currentRoomId = room.id; switchView("chat"); await syncAllData(); }
-            }
+            onclick: () => openDmModal(ch)
           }, [
             icon,
             el("div", { style: "flex:1; overflow:hidden;" }, [
@@ -773,12 +777,18 @@
           ]));
         });
       }
-    }
-
 
 
     const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
     document.getElementById("chat-room-title").textContent = curRoom ? ("현재 채널: " + curRoom.title) : "";
+    const bgBox = document.getElementById("chat-room-bg");
+    if (curRoom && (curRoom.scene_bg || curRoom.world_date)) {
+      bgBox.style.display = "block";
+      bgBox.textContent = "배경: " + (curRoom.scene_bg || "지정된 장소 없음") + (curRoom.world_date ? (" (" + curRoom.world_date + ")") : "");
+    } else {
+      bgBox.style.display = "none";
+    }
+
 
     const msgBox = document.getElementById("chat-msg-box");
     msgBox.textContent = "";
@@ -797,7 +807,7 @@
     msgBox.scrollTop = msgBox.scrollHeight;
 
     // 원고 게시판 렌더링
-    document.getElementById("ms-penname-preview").textContent = "게시 필명: " + state.penName;
+    document.getElementById("ms-penname-preview").textContent = "게시 필명 (" + (c ? c.name : "미선택") + "): " + (c && c.pen_name ? c.pen_name : "무명 동지");
     const msList = document.getElementById("ms-list");
     msList.textContent = "";
     if (state.manuscripts.length === 0) {
@@ -965,22 +975,18 @@
       document.getElementById("app-shell").style.display = "block";
       await syncAllData();
     };
-    document.getElementById("btn-signup").onclick = async () => {
-      const penName = document.getElementById("prof-penname").value.trim();
-      if (!penName) return alert("지하 출판 필명을 반드시 입력하세요.");
-      await sb.from("profiles").update({ pen_name: penName }).eq("id", state.user.id);
-      state.penName = penName;
+        document.getElementById("btn-signup").onclick = async () => {
       const { data, error } = await sb.auth.signUp({ email: formatLoginId(document.getElementById("auth-email").value), password: document.getElementById("auth-pw").value });
       if (error) return alert("가입 실패: " + error.message);
       if (data && data.user && data.access_token) {
         state.user = data.user;
-        await sb.from("profiles").update({ pen_name: penName }).eq("id", data.user.id);
         document.getElementById("view-auth").style.display = "none";
         document.getElementById("app-shell").style.display = "block";
-        showToast("[동지 등록 완료]", "필명 [" + penName + "]으로 등록되었습니다.");
+        showToast("[동지 등록 완료]", "캐릭터 기본 양식과 필명을 등록하세요.");
         await syncAllData();
       } else alert("가입 완료! 로그인 버튼을 눌러 접속하세요.");
     };
+
     document.getElementById("btn-logout").onclick = () => sb.auth.signOut();
     document.getElementById("btn-open-drawer").onclick = () => setDrawer(true);
     document.getElementById("btn-close-drawer").onclick = () => setDrawer(false);
@@ -1029,26 +1035,31 @@
     document.getElementById("btn-clear-photo").onclick = () => { state.tempPhoto = ""; showToast("[사진 제거됨]", "저장 버튼을 누르면 반영됩니다."); };
 
     document.getElementById("btn-save-prof").onclick = async () => {
+      const penName = document.getElementById("prof-penname").value.trim();
       const name = document.getElementById("prof-name").value.trim();
       const bio = document.getElementById("prof-bio").value.trim();
+      if (!penName) return alert("이 캐릭터의 지하 출판 필명을 입력하세요.");
       if (!name) return alert("이름 / 암호명을 입력하세요.");
       if (!bio) return alert("기타 설정(사상 포함)을 반드시 작성하세요.");
       const payload = {
-        name: name, role: document.getElementById("prof-role").value.trim(), keywords: document.getElementById("prof-keywords").value.trim(),
-        items: document.getElementById("prof-items").value.trim(), bio: bio, profile2: document.getElementById("prof-profile2").value.trim(), photo: state.tempPhoto
+        pen_name: penName, name: name, role: document.getElementById("prof-role").value.trim(),
+        keywords: document.getElementById("prof-keywords").value.trim(), items: document.getElementById("prof-items").value.trim(),
+        bio: bio, profile2: document.getElementById("prof-profile2").value.trim(), photo: state.tempPhoto
       };
       if (state.formMode === "create") {
         payload.user_id = state.user.id;
-const { data: created, error } = await sb.from("characters").insert(payload).select().single();
-if (error) return alert("등록 오류: " + error.message);
-state.currentCharId = created.id;
-await sb.from("secret_memos").insert({ character_id: created.id, user_id: state.user.id, tag: "시스템", content: created.name + " 동지의 비밀 메모장이 개설되었습니다." });
-} else {
-const c = getCurChar(); if (!c) return;
-await sb.from("characters").update(payload).eq("id", c.id);
-}
-await syncAllData(); switchView("main");
-};
+        const { data: created, error } = await sb.from("characters").insert(payload).select().single();
+        if (error) return alert("등록 오류: " + error.message);
+        state.currentCharId = created.id;
+        await sb.from("secret_memos").insert({ character_id: created.id, user_id: state.user.id, tag: "시스템", content: created.name + " 동지의 비밀 메모장이 개설되었습니다." });
+      } else {
+        const c = getCurChar(); if (!c) return;
+        const { error } = await sb.from("characters").update(payload).eq("id", c.id);
+        if (error) return alert("수정 오류: " + error.message);
+      }
+      await syncAllData(); switchView("main");
+    };
+
 document.getElementById("btn-delete-char").onclick = async () => {
 const c = getCurChar(); if (!c) return;
 if (!confirm("정말로 [" + c.name + "] 캐릭터와 모든 비밀 메모를 영구 삭제하시겠습니까?")) return;
@@ -1058,16 +1069,43 @@ showToast("[캐릭터 삭제 완료]", c.name + " 기록이 말소되었습니�
 await syncAllData(); switchView("main");
 };
 
-    document.getElementById("btn-create-dm").onclick = async () => {
-      const c = getCurChar(); const targetId = document.getElementById("dm-target-select").value;
-      const target = state.allChars.find(ch => ch.id === targetId);
-      if (!c || !target) return alert("대화할 상대 캐릭터를 선택하세요.");
-      const title = c.name + " ↔ " + target.name + " 밀담";
-      const { data: room } = await sb.from("chat_rooms").insert({
-        room_type: "dm", title: title, char1_id: c.id, char2_id: target.id, world_date: getWorldDateKST()
-      }).select().single();
-      if (room) { state.currentRoomId = room.id; await syncAllData(); }
+    let pendingDmTarget = null;
+    window.openDmModal = (targetChar) => {
+      const c = getCurChar();
+      if (!c || !targetChar) return alert("대화할 상대 캐릭터를 선택하세요.");
+      pendingDmTarget = targetChar;
+      document.getElementById("dm-modal-title").textContent = "🔒 " + c.name + " ↔ " + targetChar.name;
+      document.getElementById("dm-scene-input").value = "";
+      document.getElementById("modal-backdrop").style.display = "block";
+      document.getElementById("dm-create-modal").style.display = "block";
     };
+
+    const closeDmModal = () => {
+      document.getElementById("modal-backdrop").style.display = "none";
+      document.getElementById("dm-create-modal").style.display = "none";
+      pendingDmTarget = null;
+    };
+    document.getElementById("btn-close-dm-modal").onclick = closeDmModal;
+
+    document.getElementById("btn-create-dm").onclick = () => {
+      const targetId = document.getElementById("dm-target-select").value;
+      const target = state.allChars.find(ch => ch.id === targetId);
+      openDmModal(target);
+    };
+
+    document.getElementById("btn-confirm-dm").onclick = async () => {
+      const c = getCurChar();
+      if (!c || !pendingDmTarget) return;
+      const sceneBg = document.getElementById("dm-scene-input").value.trim();
+      const title = c.name + " ↔ " + pendingDmTarget.name + " 밀담";
+      const { data: room } = await sb.from("chat_rooms").insert({
+        room_type: "dm", title: title, char1_id: c.id, char2_id: pendingDmTarget.id,
+        world_date: getWorldDateKST(), scene_bg: sceneBg
+      }).select().single();
+      closeDmModal();
+      if (room) { state.currentRoomId = room.id; switchView("chat"); await syncAllData(); }
+    };
+
 
     document.getElementById("btn-send-chat").onclick = async () => {
       const c = getCurChar(); const inp = document.getElementById("chat-msg-input"); const txt = inp.value.trim();
@@ -1085,18 +1123,21 @@ document.getElementById("btn-toggle-ms-form").onclick = () => {
 const box = document.getElementById("ms-write-box");
 box.style.display = box.style.display === "none" ? "block" : "none";
 };
-document.getElementById("btn-submit-ms").onclick = async () => {
-const c = getCurChar();
-const title = document.getElementById("ms-title-input").value.trim();
-const content = document.getElementById("ms-content-input").value.trim();
-if (!title || !content) return alert("원고 제목과 내용을 입력하세요.");
-await sb.from("manuscripts").insert({ user_id: state.user.id, pen_name: state.penName, title: title, content: content });
-document.getElementById("ms-title-input").value = ""; document.getElementById("ms-content-input").value = "";
-document.getElementById("ms-write-box").style.display = "none";
-await notifyEveryone(state.penName, "새 원고 게재", "「" + title + "」 원고가 배포되었습니다.");
-if (c) await recordActivity(c, 1);
-await syncAllData();
-};
+    document.getElementById("btn-submit-ms").onclick = async () => {
+      const c = getCurChar();
+      if (!c) return alert("먼저 캐릭터를 선택하세요.");
+      const authorPen = c.pen_name || "무명 동지";
+      const title = document.getElementById("ms-title-input").value.trim();
+      const content = document.getElementById("ms-content-input").value.trim();
+      if (!title || !content) return alert("원고 제목과 내용을 입력하세요.");
+      await sb.from("manuscripts").insert({ user_id: state.user.id, pen_name: authorPen, title: title, content: content });
+      document.getElementById("ms-title-input").value = ""; document.getElementById("ms-content-input").value = "";
+      document.getElementById("ms-write-box").style.display = "none";
+      await notifyEveryone(authorPen, "새 원고 게재", "「" + title + "」 원고가 배포되었습니다.", "manuscript", "");
+      await recordActivity(c, 1);
+      await syncAllData();
+    };
+
 document.getElementById("btn-toggle-notice-form").onclick = () => {
 const box = document.getElementById("notice-write-box");
 box.style.display = box.style.display === "none" ? "block" : "none";
