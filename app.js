@@ -2,8 +2,7 @@
   // ★ 아래 두 줄에 본인의 Supabase URL과 공개 키(anon/publishable)를 넣으세요!
   const SUPABASE_URL = "https://nlydlovtxwoqdgbiexyx.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_v5e5KaF2IcSs5aOhRocvFQ_chghQKEZ";
-
-  // 외부 CDN 없이 브라우저 기본 fetch로 작동하는 초경량 Supabase 클라이언트
+  
   const SESSION_KEY = "sd_sb_session_v1";
   let currentSession = (() => {
     try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (_) { return null; }
@@ -28,11 +27,7 @@
   }
 
   function sbFrom(table) {
-    let query = [];
-    let method = "GET";
-    let payload = null;
-    let singleMode = false;
-
+    let query = [], method = "GET", payload = null, singleMode = false;
     const builder = {
       select(cols = "*") { query.push("select=" + encodeURIComponent(cols)); return builder; },
       eq(col, val) { query.push(encodeURIComponent(col) + "=eq." + encodeURIComponent(val)); return builder; },
@@ -41,19 +36,19 @@
       maybeSingle() { singleMode = true; return builder; },
       insert(obj) { method = "POST"; payload = obj; return builder; },
       update(obj) { method = "PATCH"; payload = obj; return builder; },
+      delete() { method = "DELETE"; return builder; },
       async then(resolve) {
         const token = currentSession ? currentSession.access_token : SUPABASE_ANON_KEY;
         const headers = {
-          "apikey": SUPABASE_ANON_KEY,
-          "Authorization": "Bearer " + token,
-          "Content-Type": "application/json",
-          "Prefer": "return=representation"
+          "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + token,
+          "Content-Type": "application/json", "Prefer": "return=representation"
         };
         const url = SUPABASE_URL + "/rest/v1/" + table + (query.length ? "?" + query.join("&") : "");
         try {
           const res = await fetch(url, { method, headers, body: payload ? JSON.stringify(payload) : undefined });
-          const data = await res.json();
-          if (!res.ok) return resolve({ data: null, error: { message: data.message || "DB 오류" } });
+          const text = await res.text();
+          const data = text ? JSON.parse(text) : null;
+          if (!res.ok) return resolve({ data: null, error: { message: (data && data.message) || "DB 오류" } });
           return resolve({ data: singleMode ? (Array.isArray(data) ? data[0] || null : data) : data, error: null });
         } catch (err) {
           return resolve({ data: null, error: { message: err.message } });
@@ -63,6 +58,7 @@
     return builder;
   }
 
+  // PT2
   const sb = {
     from: sbFrom,
     auth: {
@@ -102,16 +98,20 @@
 
   let state = {
     user: currentSession ? currentSession.user : null,
-    isAdmin: false, chars: [], currentCharId: null,
+    isAdmin: false, penName: "무명 동지",
+    myChars: [], allChars: [], currentCharId: null,
     memos: [], notices: [], notifications: [],
+    rooms: [], currentRoomId: null, messages: [],
+    manuscripts: [], worldEvent: null,
     hudExpanded: false, formMode: "edit", tempPhoto: ""
   };
-  function getWorldDateKST() {
+
+ //PT3
+   function getWorldDateKST() {
     const now = new Date();
     const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
     const kst = new Date(utcMs + (9 * 3600000));
-    const worldYear = kst.getFullYear() - 60;
-    return worldYear + "년 " + (kst.getMonth() + 1) + "월 " + kst.getDate() + "일";
+    return (kst.getFullYear() - 60) + "년 " + (kst.getMonth() + 1) + "월 " + kst.getDate() + "일";
   }
 
   function el(tag, attrs, children) {
@@ -141,99 +141,30 @@
       "body { background:var(--bg-main); color:var(--text-main); font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif; font-size:14px; line-height:1.5; padding-bottom:84px; }",
       ".top-bar { position:sticky; top:0; z-index:200; background:#1a1412; border-bottom:2px solid var(--border-red); padding:10px 14px; display:grid; grid-template-columns:44px 1fr 44px; align-items:center; }",
       ".icon-btn { background:none; border:none; color:#f5ebd6; font-size:20px; cursor:pointer; display:flex; align-items:center; justify-content:center; position:relative; padding:4px; }",
-      ".world-date-box { text-align:center; }",
-      ".world-date-main { font-weight:800; color:var(--accent-gold); font-size:13.5px; letter-spacing:0.3px; }",
-      ".world-date-sub { font-size:10px; color:#ef4444; font-weight:700; letter-spacing:1px; }",
+      ".world-date-box { text-align:center; } .world-date-main { font-weight:800; color:var(--accent-gold); font-size:13.5px; } .world-date-sub { font-size:10px; color:#ef4444; font-weight:700; letter-spacing:1px; }",
       ".noti-pill { position:absolute; top:0; right:0; background:#dc2626; color:#fff; font-size:10px; font-weight:800; padding:1px 5px; border-radius:10px; }",
       "#drawer-backdrop, #modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:300; display:none; }",
-      "#side-drawer { position:fixed; top:0; left:-270px; width:260px; height:100%; background:#1a1412; border-right:2px solid var(--border-red); z-index:301; transition:left 0.2s ease; padding:16px; display:flex; flex-direction:column; gap:8px; }",
+      "#side-drawer { position:fixed; top:0; left:-270px; width:260px; height:100%; background:#1a1412; border-right:2px solid var(--border-red); z-index:301; transition:left 0.2s ease; padding:14px; display:flex; flex-direction:column; gap:7px; overflow-y:auto; }",
       "#side-drawer.open { left:0; }",
-      ".drawer-item { background:#241b18; border:1px solid #3f2e26; color:#f5ebd6; padding:10px 12px; border-radius:5px; text-align:left; font-weight:700; font-size:13px; cursor:pointer; }",
+      ".drawer-item { background:#241b18; border:1px solid #3f2e26; color:#f5ebd6; padding:9px 11px; border-radius:5px; text-align:left; font-weight:700; font-size:12.5px; cursor:pointer; }",
       ".drawer-item.active { border-color:#ef4444; color:var(--accent-gold); }",
-      "#prof2-modal { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:calc(100% - 28px); max-width:480px; max-height:80vh; overflow-y:auto; background:#1a1412; border:2px solid var(--border-red); border-radius:8px; padding:16px; z-index:302; display:none; box-shadow:0 12px 32px rgba(0,0,0,0.9); }",
-      "#toast-banner { position:fixed; top:58px; left:50%; transform:translateX(-50%); width:calc(100% - 24px); max-width:460px; z-index:9999; background:#2b0d0d; color:#fef2f2; border:1px solid #ef4444; border-left:5px solid #dc2626; border-radius:4px; padding:10px 12px; box-shadow:0 8px 24px rgba(0,0,0,0.85); display:none; font-size:12.5px; }",
-      "#toast-banner strong { color:var(--accent-gold); display:block; margin-bottom:2px; }",
-      ".container { max-width:540px; margin:0 auto; padding:14px; }",
-      ".view-page { display:none; } .view-page.active { display:block; }",
-      ".id-card { position:relative; background:linear-gradient(145deg, #1f1714, #140f0d); border:1.5px solid var(--border-red); border-radius:8px; padding:14px; margin-bottom:14px; box-shadow:0 6px 18px rgba(0,0,0,0.6); }",
-      ".id-card-top { display:flex; gap:12px; align-items:flex-start; margin-top:4px; }",
-      ".id-photo { width:76px; height:94px; border-radius:4px; border:1px solid #92400e; background:#0e0a08; object-fit:cover; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#57534e; font-size:11px; text-align:center; white-space:pre-line; }",
-      ".id-info { flex:1; overflow:hidden; }",
-      ".id-stamp { font-size:10px; color:#ef4444; font-weight:800; letter-spacing:0.8px; margin-bottom:2px; }",
-      ".id-name { font-size:17px; font-weight:800; color:var(--accent-gold); margin-bottom:2px; }",
-      ".id-meta-row { font-size:12px; color:#d6d3d1; margin-bottom:2px; }",
-      ".id-bio { font-size:12px; color:#a8a29e; border-top:1px dashed #3f2e26; padding-top:8px; margin-top:10px; white-space:pre-line; }",
-      ".card { background:var(--bg-card); border:1px solid var(--border-sub); border-radius:6px; padding:14px; margin-bottom:12px; }",
-      ".card-red { border-color:var(--border-red); }",
-      ".card-title { font-size:14px; font-weight:700; color:#ef4444; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #3f2e26; display:flex; justify-content:space-between; align-items:center; }",
-      ".btn { padding:7px 10px; border-radius:4px; font-size:12px; font-weight:700; cursor:pointer; border:1px solid transparent; text-align:center; }",
-      ".btn-red { background:#991b1b; color:#f5ebd6; border-color:#7f1d1d; } .btn-gold { background:#291d18; color:#fcd34d; border-color:#92400e; }",
-      ".btn-green { background:#1c241e; color:#86efac; border-color:#166534; } .btn-supply { background:#2a1210; color:#d6a39c; border-color:#63171b; flex:1; }",
-      ".btn-dark { background:#292524; color:#e7e5e4; border-color:#57534e; } .btn-row { display:flex; gap:5px; margin-bottom:6px; flex-wrap:wrap; }",
-      "label.field-lbl { display:block; font-size:11.5px; color:#a8a29e; margin-bottom:3px; font-weight:600; }",
-      "input, textarea, select { width:100%; background:var(--bg-input); color:var(--text-main); border:1px solid #57534e; border-radius:4px; padding:8px; font-size:13px; margin-bottom:8px; outline:none; font-family:inherit; }",
-      "textarea { resize:vertical; min-height:76px; }",
-      ".log-item { background:#120d0b; border:1px solid #2e221c; border-radius:4px; padding:9px 10px; margin-bottom:8px; }",
-      ".log-meta { font-size:11px; color:var(--text-sub); margin-bottom:3px; display:flex; justify-content:space-between; }",
-      ".log-tag { color:var(--accent-gold); font-weight:700; } .unread-dot { display:inline-block; width:7px; height:7px; background:#ef4444; border-radius:50%; margin-right:4px; }",
-      "#floating-hud { position:fixed; left:12px; bottom:14px; z-index:250; background:#1a1412; border:2px solid #b91c1c; border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,0.85); font-size:12px; }",
-      ".hud-banner { background:#0e0a08; border-left:3px solid #dc2626; padding:7px 8px; margin:6px 0; border-radius:2px; color:#ede0c8; font-size:11.5px; }",
-      ".badge { padding:1px 5px; border-radius:3px; font-size:10px; font-weight:700; } .badge-work { background:#dc2626; color:#fff; } .badge-idle { background:#292524; color:#a8a29e; }"
+      "#prof2-modal { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:calc(100% - 28px); max-width:480px; max-height:80vh; overflow-y:auto; background:#1a1412; border:2px solid var(--border-red); border-radius:8px; padding:16px; z-index:302; display:none; }",
+      "#toast-banner { position:fixed; top:58px; left:50%; transform:translateX(-50%); width:calc(100% - 24px); max-width:460px; z-index:9999; background:#2b0d0d; color:#fef2f2; border:1px solid #ef4444; border-left:5px solid #dc2626; border-radius:4px; padding:10px 12px; display:none; font-size:12.5px; }",
+      "#toast-banner strong { color:var(--accent-gold); display:block; margin-bottom:2px; }"
     ].join("\n");
     document.head.appendChild(el("style", { text: css }));
   }
 
-
-  function el(tag, attrs, children) {
-    const node = document.createElement(tag);
-    if (attrs) {
-      Object.keys(attrs).forEach(k => {
-        if (k === "style") node.style.cssText = attrs[k];
-        else if (k === "className") node.className = attrs[k];
-        else if (k === "text") node.textContent = attrs[k];
-        else if (k.startsWith("data-")) node.setAttribute(k, attrs[k]);
-        else node[k] = attrs[k];
-      });
-    }
-    if (children) {
-      (Array.isArray(children) ? children : [children]).forEach(c => {
-        if (typeof c === "string") node.appendChild(document.createTextNode(c));
-        else if (c) node.appendChild(c);
-      });
-    }
-    return node;
-  }
-
-  function injectStyles() {
-    const css = [
-      ":root { --bg-main:#120d0b; --bg-card:#1a1412; --bg-input:#0e0a08; --border-red:#991b1b; --border-sub:#3f2e26; --accent-gold:#fcd34d; --text-main:#f5ebd6; --text-sub:#a8a29e; }",
-      "* { box-sizing:border-box; margin:0; padding:0; }",
-      "body { background:var(--bg-main); color:var(--text-main); font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif; font-size:14px; line-height:1.5; padding-bottom:84px; }",
-      ".top-bar { position:sticky; top:0; z-index:200; background:#1a1412; border-bottom:2px solid var(--border-red); padding:10px 14px; display:grid; grid-template-columns:44px 1fr 44px; align-items:center; }",
-      ".icon-btn { background:none; border:none; color:#f5ebd6; font-size:20px; cursor:pointer; display:flex; align-items:center; justify-content:center; position:relative; padding:4px; }",
-      ".world-date-box { text-align:center; }",
-      ".world-date-main { font-weight:800; color:var(--accent-gold); font-size:13.5px; letter-spacing:0.3px; }",
-      ".world-date-sub { font-size:10px; color:#ef4444; font-weight:700; letter-spacing:1px; }",
-      ".noti-pill { position:absolute; top:0; right:0; background:#dc2626; color:#fff; font-size:10px; font-weight:800; padding:1px 5px; border-radius:10px; }",
-      "#drawer-backdrop, #modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.75); z-index:300; display:none; }",
-      "#side-drawer { position:fixed; top:0; left:-270px; width:260px; height:100%; background:#1a1412; border-right:2px solid var(--border-red); z-index:301; transition:left 0.2s ease; padding:16px; display:flex; flex-direction:column; gap:8px; }",
-      "#side-drawer.open { left:0; }",
-      ".drawer-item { background:#241b18; border:1px solid #3f2e26; color:#f5ebd6; padding:10px 12px; border-radius:5px; text-align:left; font-weight:700; font-size:13px; cursor:pointer; }",
-      ".drawer-item.active { border-color:#ef4444; color:var(--accent-gold); }",
-      "#prof2-modal { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:calc(100% - 28px); max-width:480px; max-height:80vh; overflow-y:auto; background:#1a1412; border:2px solid var(--border-red); border-radius:8px; padding:16px; z-index:302; display:none; box-shadow:0 12px 32px rgba(0,0,0,0.9); }"
-    ].join("\n");
+ //PT4
+   function injectMoreStyles() {
     const css2 = [
-      "#toast-banner { position:fixed; top:58px; left:50%; transform:translateX(-50%); width:calc(100% - 24px); max-width:460px; z-index:9999; background:#2b0d0d; color:#fef2f2; border:1px solid #ef4444; border-left:5px solid #dc2626; border-radius:4px; padding:10px 12px; box-shadow:0 8px 24px rgba(0,0,0,0.85); display:none; font-size:12.5px; }",
-      "#toast-banner strong { color:var(--accent-gold); display:block; margin-bottom:2px; }",
       ".container { max-width:540px; margin:0 auto; padding:14px; }",
       ".view-page { display:none; } .view-page.active { display:block; }",
-      ".id-card { position:relative; background:linear-gradient(145deg, #1f1714, #140f0d); border:1.5px solid var(--border-red); border-radius:8px; padding:14px; margin-bottom:14px; box-shadow:0 6px 18px rgba(0,0,0,0.6); }",
+      ".id-card { background:linear-gradient(145deg, #1f1714, #140f0d); border:1.5px solid var(--border-red); border-radius:8px; padding:14px; margin-bottom:14px; }",
       ".id-card-top { display:flex; gap:12px; align-items:flex-start; margin-top:4px; }",
       ".id-photo { width:76px; height:94px; border-radius:4px; border:1px solid #92400e; background:#0e0a08; object-fit:cover; flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#57534e; font-size:11px; text-align:center; white-space:pre-line; }",
-      ".id-info { flex:1; overflow:hidden; }",
-      ".id-stamp { font-size:10px; color:#ef4444; font-weight:800; letter-spacing:0.8px; margin-bottom:2px; }",
-      ".id-name { font-size:17px; font-weight:800; color:var(--accent-gold); margin-bottom:2px; }",
-      ".id-meta-row { font-size:12px; color:#d6d3d1; margin-bottom:2px; }",
+      ".id-info { flex:1; overflow:hidden; } .id-stamp { font-size:10px; color:#ef4444; font-weight:800; letter-spacing:0.8px; }",
+      ".id-name { font-size:17px; font-weight:800; color:var(--accent-gold); margin-bottom:3px; } .id-meta-row { font-size:12px; color:#d6d3d1; margin-bottom:2px; }",
       ".id-bio { font-size:12px; color:#a8a29e; border-top:1px dashed #3f2e26; padding-top:8px; margin-top:10px; white-space:pre-line; }",
       ".card { background:var(--bg-card); border:1px solid var(--border-sub); border-radius:6px; padding:14px; margin-bottom:12px; }",
       ".card-red { border-color:var(--border-red); }",
@@ -246,32 +177,54 @@
       "input, textarea, select { width:100%; background:var(--bg-input); color:var(--text-main); border:1px solid #57534e; border-radius:4px; padding:8px; font-size:13px; margin-bottom:8px; outline:none; font-family:inherit; }",
       "textarea { resize:vertical; min-height:76px; }",
       ".log-item { background:#120d0b; border:1px solid #2e221c; border-radius:4px; padding:9px 10px; margin-bottom:8px; }",
-      ".log-meta { font-size:11px; color:var(--text-sub); margin-bottom:3px; display:flex; justify-content:space-between; }",
-      ".log-tag { color:var(--accent-gold); font-weight:700; } .unread-dot { display:inline-block; width:7px; height:7px; background:#ef4444; border-radius:50%; margin-right:4px; }",
+      ".log-meta { font-size:11px; color:var(--text-sub); margin-bottom:3px; display:flex; justify-content:space-between; } .log-tag { color:var(--accent-gold); font-weight:700; }",
+      ".unread-dot { display:inline-block; width:7px; height:7px; background:#ef4444; border-radius:50%; margin-right:4px; }",
       "#floating-hud { position:fixed; left:12px; bottom:14px; z-index:250; background:#1a1412; border:2px solid #b91c1c; border-radius:6px; box-shadow:0 6px 20px rgba(0,0,0,0.85); font-size:12px; }",
       ".hud-banner { background:#0e0a08; border-left:3px solid #dc2626; padding:7px 8px; margin:6px 0; border-radius:2px; color:#ede0c8; font-size:11.5px; }",
-      ".badge { padding:1px 5px; border-radius:3px; font-size:10px; font-weight:700; } .badge-work { background:#dc2626; color:#fff; } .badge-idle { background:#292524; color:#a8a29e; }"
+      ".badge { padding:1px 5px; border-radius:3px; font-size:10px; font-weight:700; } .badge-work { background:#dc2626; color:#fff; } .badge-idle { background:#292524; color:#a8a29e; }",
+      ".chat-box { background:#0e0a08; border:1px solid #2e221c; border-radius:6px; padding:10px; height:360px; overflow-y:auto; display:flex; flex-direction:column; gap:10px; margin-bottom:8px; }",
+      ".msg-row { display:flex; gap:8px; align-items:flex-start; max-width:86%; }",
+      ".msg-row.mine { align-self:flex-end; flex-direction:row-reverse; }",
+      ".msg-avatar { width:34px; height:34px; border-radius:50%; object-fit:cover; border:1px solid #92400e; background:#1a1412; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:11px; color:#a8a29e; }",
+      ".msg-body { display:flex; flex-direction:column; }",
+      ".msg-name { font-size:11px; color:#a8a29e; margin-bottom:2px; }",
+      ".msg-row.mine .msg-name { text-align:right; color:#fcd34d; }",
+      ".msg-bubble { background:#241b18; border:1px solid #3f2e26; color:#f5ebd6; padding:7px 10px; border-radius:10px; border-top-left-radius:2px; font-size:13px; word-break:break-word; white-space:pre-wrap; }",
+      ".msg-row.mine .msg-bubble { background:#5c1414; border-color:#991b1b; border-top-left-radius:10px; border-top-right-radius:2px; }",
+      ".msg-time { font-size:10px; color:#78716c; margin-top:2px; }",
+      ".msg-row.mine .msg-time { text-align:right; }",
+      "#kgb-alert-bar { background:#7f1d1d; border-bottom:2px solid #fca5a5; color:#fff; padding:8px 12px; font-size:12px; font-weight:700; display:none; justify-content:space-between; align-items:center; }"
     ].join("\n");
-    document.head.appendChild(el("style", { text: css + "\n" + css2 }));
+    document.head.appendChild(el("style", { text: css2 }));
   }
 
-  function buildUI() {
+ //PT5
+   function buildUI() {
     document.body.textContent = "";
-    const viewAuth = el("div", { id: "view-auth", className: "container", style: "max-width:400px; margin-top:40px; display:none;" }, [
+
+    const viewAuth = el("div", { id: "view-auth", className: "container", style: "max-width:400px; margin-top:34px; display:none;" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [el("span", { text: "★ 1966 사미즈다트 검문소" })]),
-        el("p", { style: "font-size:12px; color:#a8a29e; margin-bottom:12px;", text: "지하 출판 기록소 접속을 위해 동지 계정을 인증하십시오." }),
+        el("p", { style: "font-size:12px; color:#a8a29e; margin-bottom:10px;", text: "지하 출판 기록소 접속을 위해 동지 계정을 인증하십시오." }),
         el("label", { className: "field-lbl", text: "동지 아이디 (영문/숫자)" }),
-        el("input", { id: "auth-email", type: "text", placeholder: "예: samizdat" }),
+        el("input", { id: "auth-email", type: "text", placeholder: "예: arkady1966" }),
         el("label", { className: "field-lbl", text: "비밀번호 (6자 이상)" }),
         el("input", { id: "auth-pw", type: "password", placeholder: "••••••" }),
+        el("label", { className: "field-lbl", style: "color:#fcd34d;", text: "지하 출판 필명 (신규 등록 시 필수 · 원고 게시판 전용)" }),
+        el("input", { id: "auth-penname", type: "text", placeholder: "예: 까마귀, 북방의 시인 (프로필엔 비공개)" }),
         el("div", { className: "btn-row" }, [
           el("button", { id: "btn-login", className: "btn btn-red", style: "flex:1;", text: "접속(로그인)" }),
           el("button", { id: "btn-signup", className: "btn btn-gold", style: "flex:1;", text: "신규 동지 등록" })
         ])
       ])
     ]);
+
     const appShell = el("div", { id: "app-shell", style: "display:none;" });
+
+    const kgbBar = el("div", { id: "kgb-alert-bar" }, [
+      el("span", { id: "kgb-alert-text", text: "🚨 [긴급] KGB 야간 불시 수색 발령!" }),
+      el("button", { id: "btn-kgb-defend", className: "btn btn-gold", style: "padding:3px 8px; font-size:11px;", text: "원고 은닉(잉크-15%)" })
+    ]);
 
     const header = el("header", { className: "top-bar" }, [
       el("button", { id: "btn-open-drawer", className: "icon-btn", text: "≡" }),
@@ -285,9 +238,9 @@
       ])
     ]);
 
-    const backdrop = el("div", { id: "drawer-backdrop" });
+  //PT6
+      const backdrop = el("div", { id: "drawer-backdrop" });
     const modalBackdrop = el("div", { id: "modal-backdrop" });
-
     const prof2Modal = el("div", { id: "prof2-modal" }, [
       el("div", { className: "card-title" }, [
         el("span", { id: "prof2-modal-title", text: "서사 기록 (프로필 2)" }),
@@ -297,14 +250,16 @@
     ]);
 
     const drawer = el("aside", { id: "side-drawer" }, [
-      el("div", { style: "font-weight:800; color:#ef4444; font-size:15px; padding-bottom:8px; border-bottom:1px solid #3f2e26;", text: "★ 1966 사미즈다트 메뉴" }),
-      el("div", { style: "font-size:11px; color:#a8a29e;", text: "활동 중인 캐릭터 선택" }),
+      el("div", { style: "font-weight:800; color:#ef4444; font-size:15px; padding-bottom:6px; border-bottom:1px solid #3f2e26;", text: "★ 1966 사미즈다트 메뉴" }),
+      el("div", { style: "font-size:11px; color:#a8a29e;", text: "활동 중인 내 캐릭터" }),
       el("select", { id: "charSwitcher", style: "margin-bottom:2px; background:#291d18; color:#fcd34d; border-color:#92400e; font-weight:700;" }),
-      el("button", { id: "btn-start-create-char", className: "btn btn-gold", style: "margin-bottom:6px;", text: "+ 새 캐릭터 추가 (양식 작성)" }),
+      el("button", { id: "btn-start-create-char", className: "btn btn-gold", style: "margin-bottom:4px;", text: "+ 새 캐릭터 추가 (양식 작성)" }),
       el("button", { className: "drawer-item active", "data-view": "main", text: "🪪 메인 (캐릭터 카드 & 비밀메모)" }),
-      el("button", { className: "drawer-item", "data-view": "profile", text: "📝 현재 캐릭터 프로필 수정" }),
-      el("button", { className: "drawer-item", "data-view": "notice", text: "📢 운영 공지사항" }),
-      el("button", { className: "drawer-item", "data-view": "noti", text: "🔔 알림함" }),
+      el("button", { className: "drawer-item", "data-view": "chat", text: "💬 지하 접선 채팅 (단체 · 1:1)" }),
+      el("button", { className: "drawer-item", "data-view": "manuscript", text: "📜 사미즈다트 원고 게시판" }),
+      el("button", { className: "drawer-item", "data-view": "profile", text: "📝 현재 캐릭터 프로필 수정/삭제" }),
+      el("button", { className: "drawer-item", "data-view": "notice", text: "📢 운영 공지 & KGB 이벤트 제어" }),
+      el("button", { className: "drawer-item", "data-view": "noti", text: "🔔 수신함 (전보/알림)" }),
       el("button", { id: "btn-logout", className: "btn btn-dark", style: "margin-top:auto;", text: "로그아웃" }),
       el("button", { id: "btn-close-drawer", className: "btn btn-dark", text: "메뉴 닫기" })
     ]);
@@ -313,6 +268,8 @@
       el("strong", { id: "toast-title", text: "[전보 수신]" }),
       el("span", { id: "toast-body" })
     ]);
+
+    // 1) 메인 뷰: 카드형 프로필 (필명 비표시) + 비밀 메모장
     const viewMain = el("section", { id: "view-main", className: "view-page active" }, [
       el("div", { className: "id-card" }, [
         el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;" }, [
@@ -323,12 +280,12 @@
           el("div", { id: "card-photo-wrap" }),
           el("div", { className: "id-info" }, [
             el("div", { id: "card-name", className: "id-name" }),
-            el("div", { id: "card-age-look", className: "id-meta-row" }),
             el("div", { id: "card-role", className: "id-meta-row" }),
+            el("div", { id: "card-keywords", className: "id-meta-row" }),
             el("div", { id: "card-items", className: "id-meta-row" })
           ])
         ]),
-        el("div", { id: "card-motive-bio", className: "id-bio" })
+        el("div", { id: "card-bio", className: "id-bio" })
       ]),
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
@@ -336,13 +293,26 @@
           el("span", { style: "font-size:11px; color:#a8a29e;", text: "본인/운영진 열람 전용" })
         ]),
         el("div", { style: "display:flex; gap:6px; margin-bottom:10px;" }, [
-          el("input", { id: "memo-comment-input", type: "text", placeholder: "비밀 메모에 로그 또는 메모 남기기...", style: "margin:0;" }),
+          el("input", { id: "memo-comment-input", type: "text", placeholder: "비밀 메모에 직접 로그 남기기...", style: "margin:0;" }),
           el("button", { id: "btn-add-memo", className: "btn btn-red", style: "white-space:nowrap;", text: "등록" })
         ]),
         el("div", { id: "memo-log-list" })
       ])
     ]);
 
+  //PT7
+      // 모바일 완벽 호환 스타일 보강
+    document.head.appendChild(el("style", { text: [
+      "html, body { max-width:100vw; overflow-x:hidden; -webkit-text-size-adjust:100%; }",
+      "body { padding-bottom:calc(88px + env(safe-area-inset-bottom)); }",
+      "input, textarea, select { font-size:16px !important; }",
+      "#floating-hud { bottom:calc(12px + env(safe-area-inset-bottom)); max-width:calc(100vw - 24px); }",
+      ".chat-box { height:min(52vh, 380px); }",
+      ".room-chip { padding:6px 10px; border-radius:16px; font-size:12px; font-weight:700; border:1px solid #57534e; background:#1a1412; color:#d6d3d1; cursor:pointer; white-space:nowrap; }",
+      ".room-chip.active { background:#991b1b; border-color:#ef4444; color:#fcd34d; }"
+    ].join("\n") }));
+
+    // 2) 캐릭터 양식 (외관 삭제, 키워드 추가, 사상 필수 안내, 하단 프로필2, 삭제 버튼)
     const viewProfile = el("section", { id: "view-profile", className: "view-page" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
@@ -356,24 +326,63 @@
         ]),
         el("label", { className: "field-lbl", text: "• 이름 / 암호명 *" }),
         el("input", { id: "prof-name", type: "text", placeholder: "예: 아르카디 (암호명: 까마귀)" }),
-        el("label", { className: "field-lbl", text: "• 연령 / 외관" }),
-        el("input", { id: "prof-age-look", type: "text", placeholder: "예: 28세 / 짙은 회색 코트, 안경" }),
         el("label", { className: "field-lbl", text: "• 표면적 직업" }),
         el("input", { id: "prof-role", type: "text", placeholder: "예: 국립 인쇄소 야간 식자공" }),
-        el("label", { className: "field-lbl", text: "• 지하 출판 가담 계기" }),
-        el("input", { id: "prof-motive", type: "text", placeholder: "예: 검열로 폐기된 시집을 복원하기 위해" }),
+        el("label", { className: "field-lbl", text: "• 캐릭터 키워드" }),
+        el("input", { id: "prof-keywords", type: "text", placeholder: "예: #이상주의자 #불면증 #타자기수리공" }),
         el("label", { className: "field-lbl", text: "• 소지품 (타자기 기종 등)" }),
         el("input", { id: "prof-items", type: "text", placeholder: "예: 에리카(Erika) 휴대용 타자기, 보라색 먹지" }),
-        el("label", { className: "field-lbl", text: "• 기타 설정 및 특이사항" }),
-        el("textarea", { id: "prof-bio", placeholder: "성격, 배경 설정 등 자유 기재" }),
+        el("label", { className: "field-lbl", style: "color:#fca5a5;", text: "• 기타 설정 (사상 필수 작성) *" }),
+        el("textarea", { id: "prof-bio", placeholder: "캐릭터의 정치적·철학적 사상을 반드시 포함하여 자유롭게 기재해 주세요." }),
         el("div", { style: "border-top:1px solid #451a1a; margin:12px 0 8px; padding-top:10px;" }, [
           el("label", { className: "field-lbl", style: "color:#fcd34d; font-size:12.5px;", text: "📖 프로필 2 (소설식 서사 프로필 — 카드 우상단 버튼으로 열람)" }),
           el("textarea", { id: "prof-profile2", style: "min-height:130px;", placeholder: "소설 문체로 작성한 캐릭터의 서사, 독백, 과거 장면 등을 자유롭게 기록하세요." })
         ]),
-        el("button", { id: "btn-save-prof", className: "btn btn-red", style: "width:100%; padding:10px;", text: "양식 저장 및 등록 완료" })
+        el("button", { id: "btn-save-prof", className: "btn btn-red", style: "width:100%; padding:10px; margin-bottom:8px;", text: "양식 저장 및 등록 완료" }),
+        el("button", { id: "btn-delete-char", className: "btn btn-dark", style: "width:100%; color:#f87171; border-color:#7f1d1d;", text: "🗑️ 이 캐릭터 영구 삭제" })
       ])
     ]);
 
+  //PT8
+      // 3) 지하 접선 채팅 뷰 (단체방 + 1:1 밀담방, 카톡 UI)
+    const viewChat = el("section", { id: "view-chat", className: "view-page" }, [
+      el("div", { className: "card card-red" }, [
+        el("div", { className: "card-title" }, [
+          el("span", { text: "💬 지하 접선 대화 채널" }),
+          el("span", { style: "font-size:11px; color:#fcd34d;", text: "대화 시 활동 자동 연동" })
+        ]),
+        el("div", { id: "chat-room-tabs", style: "display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; margin-bottom:8px;" }),
+        el("div", { style: "display:flex; gap:6px; margin-bottom:8px;" }, [
+          el("select", { id: "dm-target-select", style: "margin:0; flex:1;" }),
+          el("button", { id: "btn-create-dm", className: "btn btn-gold", style: "white-space:nowrap;", text: "+ 1:1 밀담 개설" })
+        ]),
+        el("div", { id: "chat-room-title", style: "font-size:12px; font-weight:700; color:#fcd34d; margin-bottom:6px;" }),
+        el("div", { id: "chat-msg-box", className: "chat-box" }),
+        el("div", { style: "display:flex; gap:6px;" }, [
+          el("input", { id: "chat-msg-input", type: "text", placeholder: "캐릭터로 발언하기...", style: "margin:0; flex:1;" }),
+          el("button", { id: "btn-send-chat", className: "btn btn-red", style: "white-space:nowrap;", text: "전송" })
+        ])
+      ])
+    ]);
+
+    // 4) 사미즈다트 원고 게시판 뷰 (작성자 자동 필명 표기)
+    const viewManuscript = el("section", { id: "view-manuscript", className: "view-page" }, [
+      el("div", { className: "card card-red" }, [
+        el("div", { className: "card-title" }, [
+          el("span", { text: "📜 사미즈다트 지하 원고 게시판" }),
+          el("button", { id: "btn-toggle-ms-form", className: "btn btn-gold", style: "padding:3px 8px; font-size:11px;", text: "+ 원고 게재" })
+        ]),
+        el("div", { id: "ms-write-box", style: "display:none; border-bottom:1px solid #3f2e26; padding-bottom:10px; margin-bottom:10px;" }, [
+          el("div", { id: "ms-penname-preview", style: "font-size:11.5px; color:#fcd34d; margin-bottom:6px;" }),
+          el("input", { id: "ms-title-input", type: "text", placeholder: "원고 제목 입력" }),
+          el("textarea", { id: "ms-content-input", style: "min-height:110px;", placeholder: "등사판에 새길 지하 출판 원고를 작성하세요..." }),
+          el("button", { id: "btn-submit-ms", className: "btn btn-red", style: "width:100%;", text: "원고 배포 (활동 판정 자동 반영)" })
+        ]),
+        el("div", { id: "ms-list" })
+      ])
+    ]);
+
+    // 5) 공지사항 뷰 (KGB 이벤트 제거, 공지 전용)
     const viewNotice = el("section", { id: "view-notice", className: "view-page" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
@@ -389,23 +398,27 @@
       ])
     ]);
 
+    // 6) 알림함 뷰
     const viewNoti = el("section", { id: "view-noti", className: "view-page" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
-          el("span", { text: "🔔 수신된 전보 및 알림" }),
+          el("span", { text: "🔔 수신된 전보 및 전체 알림" }),
           el("button", { id: "btn-read-all", className: "btn btn-dark", style: "padding:3px 8px; font-size:11px;", text: "모두 읽음" })
         ]),
         el("div", { id: "noti-list" })
       ])
     ]);
 
-    const container = el("div", { className: "container" }, [viewMain, viewProfile, viewNotice, viewNoti]);
+    const container = el("div", { className: "container" }, [viewMain, viewProfile, viewChat, viewManuscript, viewNotice, viewNoti]);
     const floatingHud = el("div", { id: "floating-hud" });
     appShell.append(header, backdrop, modalBackdrop, prof2Modal, drawer, toast, container, floatingHud);
     document.body.append(viewAuth, appShell);
   }
-  function getCurChar() {
-    return state.chars.find(c => c.id === state.currentCharId) || state.chars[0] || null;
+
+ //PT9
+   function getCurChar() {
+    if (!state.myChars || state.myChars.length === 0) return null;
+    return state.myChars.find(c => c.id === state.currentCharId) || state.myChars[0];
   }
 
   function showToast(title, body) {
@@ -434,17 +447,19 @@
 
   async function syncAllData() {
     if (!state.user) return;
-    const { data: prof } = await sb.from("profiles").select("is_admin").eq("id", state.user.id).single();
+    const { data: prof } = await sb.from("profiles").select("is_admin, pen_name").eq("id", state.user.id).maybeSingle();
     state.isAdmin = !!(prof && prof.is_admin);
+    state.penName = (prof && prof.pen_name) ? prof.pen_name : "무명 동지";
 
-    const { data: chars } = await sb.from("characters").select("*").order("created_at", { ascending: true });
-    state.chars = chars || [];
+    const { data: allChars } = await sb.from("characters").select("*").order("created_at", { ascending: true });
+    state.allChars = allChars || [];
+    state.myChars = state.allChars.filter(c => c.user_id === state.user.id);
 
-    if (state.chars.length === 0) {
+    if (state.myChars.length === 0) {
       state.currentCharId = null;
       openCharForm("create");
-    } else if (!state.currentCharId || !state.chars.some(c => c.id === state.currentCharId)) {
-      state.currentCharId = state.chars[0].id;
+    } else if (!state.currentCharId || !state.myChars.some(c => c.id === state.currentCharId)) {
+      state.currentCharId = state.myChars[0].id;
     }
 
     const cur = getCurChar();
@@ -455,6 +470,22 @@
       state.memos = [];
     }
 
+    const { data: rooms } = await sb.from("chat_rooms").select("*").order("created_at", { ascending: true });
+    state.rooms = rooms || [];
+    if (state.rooms.length > 0 && (!state.currentRoomId || !state.rooms.some(r => r.id === state.currentRoomId))) {
+      state.currentRoomId = state.rooms[0].id;
+    }
+
+    if (state.currentRoomId) {
+      const { data: msgs } = await sb.from("chat_messages").select("*").eq("room_id", state.currentRoomId).order("created_at", { ascending: true });
+      state.messages = msgs || [];
+    } else {
+      state.messages = [];
+    }
+
+    const { data: ms } = await sb.from("manuscripts").select("*").order("created_at", { ascending: false });
+    state.manuscripts = ms || [];
+
     const { data: notices } = await sb.from("notices").select("*").order("created_at", { ascending: false });
     state.notices = notices || [];
 
@@ -464,6 +495,7 @@
     renderAll();
   }
 
+  // 개인 비밀메모 + 개인 알림함 기록 (떡밥, 티켓, 난입/잉크소실용)
   async function pushLogAndNotify(char, tag, text) {
     await sb.from("secret_memos").insert({ character_id: char.id, user_id: char.user_id, tag: tag, content: text });
     await sb.from("notifications").insert({ user_id: char.user_id, char_name: char.name, tag: tag, content: text });
@@ -471,21 +503,36 @@
     await syncAllData();
   }
 
+  // 전체 동지 알림함 발송 (채팅 발언, 새 원고 게재용)
+  async function notifyEveryone(senderName, tag, text) {
+    await fetch(SUPABASE_URL + "/rest/v1/rpc/broadcast_notification", {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_ANON_KEY,
+        "Authorization": "Bearer " + (currentSession ? currentSession.access_token : SUPABASE_ANON_KEY),
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ p_char_name: senderName, p_tag: tag, p_content: text })
+    });
+  }
+
   async function updateCharField(char, patch) {
     Object.assign(char, patch);
     renderFloatingHud();
     await sb.from("characters").update(patch).eq("id", char.id);
   }
-  function openCharForm(mode) {
+
+ //PT10
+   function openCharForm(mode) {
     state.formMode = mode;
     const c = mode === "edit" ? getCurChar() : null;
     document.getElementById("prof-form-title").textContent = mode === "create" ? "신규 동지 기본 양식 등록" : "현재 캐릭터 프로필 수정";
+    document.getElementById("btn-delete-char").style.display = mode === "edit" ? "block" : "none";
     document.getElementById("prof-photo-input").value = "";
     state.tempPhoto = c ? (c.photo || "") : "";
     document.getElementById("prof-name").value = c ? (c.name || "") : "";
-    document.getElementById("prof-age-look").value = c ? (c.age_look || "") : "";
     document.getElementById("prof-role").value = c ? (c.role || "") : "";
-    document.getElementById("prof-motive").value = c ? (c.motive || "") : "";
+    document.getElementById("prof-keywords").value = c ? (c.keywords || "") : "";
     document.getElementById("prof-items").value = c ? (c.items || "") : "";
     document.getElementById("prof-bio").value = c ? (c.bio || "") : "";
     document.getElementById("prof-profile2").value = c ? (c.profile2 || "") : "";
@@ -513,7 +560,6 @@
 
     hud.style.width = "min(330px, calc(100vw - 24px))";
     hud.style.padding = "11px";
-
     const head = el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; padding-bottom:5px; border-bottom:1px solid #451a1a;" }, [
       el("strong", { style: "color:#ef4444;", text: "★ " + c.name + " 타자기" }),
       el("div", { style: "display:flex; gap:4px; align-items:center;" }, [
@@ -521,37 +567,29 @@
         el("button", { className: "btn btn-dark", style: "padding:1px 6px; font-size:11px;", text: "－", onclick: () => { state.hudExpanded = false; renderFloatingHud(); } })
       ])
     ]);
-
     const chanceTxt = c.intrusion_shield ? "0% (면제)" : Math.round(getChance(c) * 100) + "% (x" + Number(c.risk_mult).toFixed(1) + ")";
     const stats = el("div", { style: "font-size:11.5px;" }, [
       el("div", {}, ["잉크: ", el("strong", { style: "color:#ef4444;", text: makeBar(c.ink) })]),
       el("div", {}, ["티켓: ", el("strong", { style: "color:#fcd34d;", text: c.tickets + "장" }), " | 감시: ", el("strong", { style: "color:#f87171;", text: chanceTxt })])
     ]);
-
     const banner = el("div", { className: "hud-banner", text: c.last_banner });
     const row1 = el("div", { className: "btn-row" }, [
       el("button", { className: "btn btn-red", style: "flex:1; padding:5px;", text: c.work_active ? "작업중단" : "원고집필", onclick: () => toggleWork(c) }),
       el("button", { className: "btn btn-gold", style: "padding:5px;", text: "리본뒤집기", onclick: () => flipRibbon(c) }),
       el("button", { className: "btn btn-green", style: "padding:5px;", text: "잠복위장", onclick: () => useCamo(c) })
     ]);
-    const row2 = el("div", { className: "btn-row" }, ["직장", "암시장", "외교"].map(rt =>
+    const row2 = el("div", { className: "btn-row", style: "margin-bottom:0;" }, ["직장", "암시장", "외교"].map(rt =>
       el("button", { className: "btn btn-supply", style: "padding:4px; font-size:11px;", text: "조달:" + rt, onclick: () => doSupply(c, rt) })
     ));
-    const numInp = el("input", { type: "number", min: "1", placeholder: "개수", style: "width:54px; margin:0; padding:4px; text-align:center; font-size:11px;" });
-    const row3 = el("div", { className: "btn-row", style: "margin-bottom:0; padding-top:5px; border-top:1px solid #3f2e26;" }, [
-      el("button", { className: "btn btn-dark", style: "padding:4px 7px; font-size:11px;", text: "+1 활동", onclick: () => recordActivity(c, 1) }),
-      numInp,
-      el("button", { className: "btn btn-dark", style: "flex:1; padding:4px; font-size:11px;", text: "일괄정산", onclick: () => { const v = parseInt(numInp.value, 10); if (v > 0) recordActivity(c, v); } })
-    ]);
-
-    hud.append(head, stats, banner, row1, row2, row3);
+    hud.append(head, stats, banner, row1, row2);
   }
+
   function renderAll() {
     document.getElementById("world-date-display").textContent = getWorldDateKST();
     const c = getCurChar();
     const sel = document.getElementById("charSwitcher");
     sel.textContent = "";
-    state.chars.forEach(ch => sel.appendChild(el("option", { value: ch.id, selected: c && ch.id === c.id, text: ch.name })));
+    state.myChars.forEach(ch => sel.appendChild(el("option", { value: ch.id, selected: c && ch.id === c.id, text: ch.name })));
 
     if (c) {
       const photoWrap = document.getElementById("card-photo-wrap");
@@ -560,14 +598,10 @@
       else photoWrap.appendChild(el("div", { className: "id-photo", text: "사진\n미등록" }));
 
       document.getElementById("card-name").textContent = c.name;
-      document.getElementById("card-age-look").textContent = "연령/외관: " + (c.age_look || "미기재");
       document.getElementById("card-role").textContent = "표면적 직업: " + (c.role || "미기재");
+      document.getElementById("card-keywords").textContent = "키워드: " + (c.keywords || "미기재");
       document.getElementById("card-items").textContent = "소지품: " + (c.items || "미기재");
-
-      const detailLines = [];
-      if (c.motive) detailLines.push("• 가담 계기: " + c.motive);
-      if (c.bio) detailLines.push("• 설정 메모: " + c.bio);
-      document.getElementById("card-motive-bio").textContent = detailLines.join("\n") || "등록된 세부 설정이 없습니다.";
+      document.getElementById("card-bio").textContent = c.bio || "등록된 세부 설정 및 사상이 없습니다.";
       document.getElementById("memo-header-title").textContent = c.name + "의 비밀 메모장";
     }
 
@@ -580,19 +614,70 @@
       ]));
     });
 
-    document.getElementById("btn-toggle-notice-form").style.display = state.isAdmin ? "inline-block" : "none";
-    const noticeList = document.getElementById("notice-list");
-    noticeList.textContent = "";
-    if (state.notices.length === 0) {
-      noticeList.appendChild(el("div", { style: "color:#a8a29e; font-size:12.5px;", text: "등록된 공지사항이 없습니다." }));
+    // 채팅방 탭 및 1:1 대상 셀렉트 렌더링
+    const roomTabs = document.getElementById("chat-room-tabs");
+    roomTabs.textContent = "";
+    state.rooms.forEach(r => {
+      roomTabs.appendChild(el("button", {
+        className: "room-chip" + (r.id === state.currentRoomId ? " active" : ""),
+        text: (r.room_type === "dm" ? "🔒 " : "📢 ") + r.title,
+        onclick: async () => { state.currentRoomId = r.id; await syncAllData(); }
+      }));
+    });
+
+    const dmSel = document.getElementById("dm-target-select");
+    dmSel.textContent = "";
+    state.allChars.filter(ch => !c || ch.id !== c.id).forEach(ch => {
+      dmSel.appendChild(el("option", { value: ch.id, text: ch.name + " (" + (ch.role || "동지") + ")" }));
+    });
+
+    const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
+    document.getElementById("chat-room-title").textContent = curRoom ? ("현재 채널: " + curRoom.title) : "";
+
+    const msgBox = document.getElementById("chat-msg-box");
+    msgBox.textContent = "";
+    state.messages.forEach(m => {
+      const isMine = c && m.sender_char_id === c.id;
+      const avatar = m.sender_photo
+        ? el("img", { src: m.sender_photo, className: "msg-avatar" })
+        : el("div", { className: "msg-avatar", text: m.sender_name.slice(0, 1) });
+      const body = el("div", { className: "msg-body" }, [
+        el("div", { className: "msg-name", text: m.sender_name }),
+        el("div", { className: "msg-bubble", text: m.content }),
+        el("div", { className: "msg-time", text: fmtDate(m.created_at) })
+      ]);
+      msgBox.appendChild(el("div", { className: "msg-row" + (isMine ? " mine" : "") }, [avatar, body]));
+    });
+    msgBox.scrollTop = msgBox.scrollHeight;
+
+    // 원고 게시판 렌더링
+    document.getElementById("ms-penname-preview").textContent = "게시 필명: " + state.penName;
+    const msList = document.getElementById("ms-list");
+    msList.textContent = "";
+    if (state.manuscripts.length === 0) {
+      msList.appendChild(el("div", { style: "color:#a8a29e; font-size:12.5px;", text: "아직 게재된 원고가 없습니다." }));
     } else {
-      state.notices.forEach(nt => {
-        noticeList.appendChild(el("div", { className: "log-item" }, [
-          el("div", { className: "log-meta" }, [el("strong", { style: "color:#fcd34d;", text: nt.title }), el("span", { text: fmtDate(nt.created_at) })]),
-          el("div", { style: "font-size:13px; white-space:pre-line;", text: nt.content })
+      state.manuscripts.forEach(ms => {
+        msList.appendChild(el("div", { className: "log-item" }, [
+          el("div", { className: "log-meta" }, [
+            el("strong", { style: "color:#fcd34d;", text: ms.title }),
+            el("span", { text: "필명: " + ms.pen_name + " · " + fmtDate(ms.created_at) })
+          ]),
+          el("div", { style: "font-size:13px; white-space:pre-line; margin-top:4px;", text: ms.content })
         ]));
       });
     }
+
+    // 공지사항 & 알림함 렌더링
+    document.getElementById("btn-toggle-notice-form").style.display = state.isAdmin ? "inline-block" : "none";
+    const noticeList = document.getElementById("notice-list");
+    noticeList.textContent = "";
+    state.notices.forEach(nt => {
+      noticeList.appendChild(el("div", { className: "log-item" }, [
+        el("div", { className: "log-meta" }, [el("strong", { style: "color:#fcd34d;", text: nt.title }), el("span", { text: fmtDate(nt.created_at) })]),
+        el("div", { style: "font-size:13px; white-space:pre-line;", text: nt.content })
+      ]));
+    });
 
     const unread = state.notifications.filter(n => !n.is_read).length;
     const topBadge = document.getElementById("top-noti-badge");
@@ -619,19 +704,18 @@
     renderFloatingHud();
   }
 
-  async function toggleWork(c) {
+ //PT11
+   async function toggleWork(c) {
     if (!c.work_active && c.ink <= 0) await updateCharField(c, { last_banner: "잉크가 0%입니다. 조달하거나 리본뒤집기를 하세요." });
     else {
       const next = !c.work_active;
       await updateCharField(c, { work_active: next, flipped_in_session: false, last_banner: next ? "원고 작업 세션 시작!" : "작업 세션 종료. 잠복 모드로 전환." });
     }
   }
-
   async function flipRibbon(c) {
     if (c.ink > 0 || c.flipped_in_session) await updateCharField(c, { last_banner: "리본뒤집기는 잉크 0%일 때 세션당 1회만 가능합니다." });
     else await updateCharField(c, { ink: 15, flipped_in_session: true, last_banner: "리본을 뒤집어 +15% 임시 확보!" });
   }
-
   async function useCamo(c) {
     if (c.tickets <= 0) await updateCharField(c, { last_banner: "조달 티켓(1장)이 없습니다." });
     else if (Number(c.risk_mult) <= 0.5) await updateCharField(c, { last_banner: "이미 잠복위장 상태입니다." });
@@ -643,10 +727,7 @@
     if (now - Number(c.last_supply_at || 0) < SUPPLY_COOLDOWN_MS) return updateCharField(c, { last_banner: "조달 쿨타임 중입니다." });
     if (Math.random() < info.rate) {
       const gain = Math.floor(Math.random() * (info.max - info.min + 1)) + info.min;
-      await updateCharField(c, {
-        tickets: c.tickets - 1, last_supply_at: now, ink: Math.min(100, c.ink + gain), risk_mult: 1.0,
-        intrusion_shield: route === "외교" ? true : c.intrusion_shield, last_banner: "[" + route + " 성공 +" + gain + "%] " + info.ok
-      });
+      await updateCharField(c, { tickets: c.tickets - 1, last_supply_at: now, ink: Math.min(100, c.ink + gain), risk_mult: 1.0, intrusion_shield: route === "외교" ? true : c.intrusion_shield, last_banner: "[" + route + " 성공 +" + gain + "%] " + info.ok });
     } else {
       const nextMult = Math.min(3.2, Number((Number(c.risk_mult) * 1.8).toFixed(2)));
       await updateCharField(c, { tickets: c.tickets - 1, last_supply_at: now, risk_mult: nextMult, last_banner: "[" + route + " 실패] " + info.fail + " (난입 배수 x" + nextMult + ")" });
@@ -654,6 +735,7 @@
   }
 
   async function recordActivity(c, count) {
+    if (!c) return;
     if (c.work_active) {
       if (Math.random() < getChance(c)) {
         let msg = ""; let patch = {};
@@ -674,7 +756,7 @@
         }
         patch.last_banner = msg;
         await updateCharField(c, patch);
-        await pushLogAndNotify(c, "난입 기록", msg);
+        await pushLogAndNotify(c, "난입/잉크소실", msg);
       } else {
         await updateCharField(c, { last_banner: "타자기 소리가 방 안을 채운다. 외부 이상 징후 없음." });
       }
@@ -687,9 +769,9 @@
         for (let i = 0; i < earned; i++) { if (Math.random() < TICKET_CHANCE) gainedTickets += 1; }
         const finalMsg = ASYNC_HOOKS[Math.floor(Math.random() * ASYNC_HOOKS.length)] + (gainedTickets > 0 ? " [조달 티켓 +" + gainedTickets + "!]" : "");
         await updateCharField(c, { async_count: nextCount, tickets: c.tickets + gainedTickets, last_banner: finalMsg });
-        await pushLogAndNotify(c, "접선 떡밥", finalMsg);
+        await pushLogAndNotify(c, "떡밥/티켓", finalMsg);
       } else {
-        await updateCharField(c, { async_count: nextCount, last_banner: "[+" + count + "회 기록] 다음 떡밥까지 " + (ASYNC_INTERVAL - (nextCount % ASYNC_INTERVAL)) + "회 남음." });
+        await updateCharField(c, { async_count: nextCount, last_banner: "[+" + count + "회 활동 반영] 다음 떡밥까지 " + (ASYNC_INTERVAL - (nextCount % ASYNC_INTERVAL)) + "회 남음." });
       }
     }
   }
@@ -707,47 +789,34 @@
     document.getElementById("drawer-backdrop").style.display = open ? "block" : "none";
   }
 
-  function bindEvents() {
-        function formatLoginId(raw) {
-      const clean = raw.trim().toLowerCase();
-      return clean.includes("@") ? clean : clean + "@samizdat.local";
-    }
+  function formatLoginId(raw) {
+    const clean = raw.trim().toLowerCase();
+    return clean.includes("@") ? clean : clean + "@samizdat.local";
+  }
 
+  function bindEvents() {
     document.getElementById("btn-login").onclick = async () => {
-      const rawId = document.getElementById("auth-email").value.trim();
-      const password = document.getElementById("auth-pw").value;
-      if (!rawId || !password) return alert("아이디와 비밀번호를 입력하세요.");
-      const { data, error } = await sb.auth.signInWithPassword({
-        email: formatLoginId(rawId),
-        password: password
-      });
+      const { data, error } = await sb.auth.signInWithPassword({ email: formatLoginId(document.getElementById("auth-email").value), password: document.getElementById("auth-pw").value });
       if (error) return alert("로그인 실패: " + error.message);
       state.user = data.user;
       document.getElementById("view-auth").style.display = "none";
       document.getElementById("app-shell").style.display = "block";
       await syncAllData();
     };
-
     document.getElementById("btn-signup").onclick = async () => {
-      const rawId = document.getElementById("auth-email").value.trim();
-      const password = document.getElementById("auth-pw").value;
-      if (!rawId || password.length < 6) return alert("아이디와 6자 이상의 비밀번호를 입력하세요.");
-      const { data, error } = await sb.auth.signUp({
-        email: formatLoginId(rawId),
-        password: password
-      });
+      const penName = document.getElementById("auth-penname").value.trim();
+      if (!penName) return alert("지하 출판 필명을 반드시 입력하세요.");
+      const { data, error } = await sb.auth.signUp({ email: formatLoginId(document.getElementById("auth-email").value), password: document.getElementById("auth-pw").value });
       if (error) return alert("가입 실패: " + error.message);
       if (data && data.user && data.access_token) {
         state.user = data.user;
+        await sb.from("profiles").update({ pen_name: penName }).eq("id", data.user.id);
         document.getElementById("view-auth").style.display = "none";
         document.getElementById("app-shell").style.display = "block";
-        showToast("[동지 등록 완료]", "기본 양식을 작성해 캐릭터를 등록하세요.");
+        showToast("[동지 등록 완료]", "필명 [" + penName + "]으로 등록되었습니다.");
         await syncAllData();
-      } else {
-        alert("가입이 완료되었습니다. 바로 로그인 버튼을 눌러 접속하세요.");
-      }
+      } else alert("가입 완료! 로그인 버튼을 눌러 접속하세요.");
     };
-
     document.getElementById("btn-logout").onclick = () => sb.auth.signOut();
     document.getElementById("btn-open-drawer").onclick = () => setDrawer(true);
     document.getElementById("btn-close-drawer").onclick = () => setDrawer(false);
@@ -787,7 +856,7 @@
           canvas.width = img.width * scale; canvas.height = img.height * scale;
           canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
           state.tempPhoto = canvas.toDataURL("image/jpeg", 0.8);
-          showToast("[사진 준비됨]", "아래 저장 버튼을 누르면 반영됩니다.");
+          showToast("[사진 준비됨]", "저장 버튼을 누르면 반영됩니다.");
         };
         img.src = ev.target.result;
       };
@@ -797,58 +866,95 @@
 
     document.getElementById("btn-save-prof").onclick = async () => {
       const name = document.getElementById("prof-name").value.trim();
+      const bio = document.getElementById("prof-bio").value.trim();
       if (!name) return alert("이름 / 암호명을 입력하세요.");
+      if (!bio) return alert("기타 설정(사상 포함)을 반드시 작성하세요.");
       const payload = {
-        name: name, age_look: document.getElementById("prof-age-look").value.trim(), role: document.getElementById("prof-role").value.trim(),
-        motive: document.getElementById("prof-motive").value.trim(), items: document.getElementById("prof-items").value.trim(),
-        bio: document.getElementById("prof-bio").value.trim(), profile2: document.getElementById("prof-profile2").value.trim(), photo: state.tempPhoto
+        name: name, role: document.getElementById("prof-role").value.trim(), keywords: document.getElementById("prof-keywords").value.trim(),
+        items: document.getElementById("prof-items").value.trim(), bio: bio, profile2: document.getElementById("prof-profile2").value.trim(), photo: state.tempPhoto
       };
       if (state.formMode === "create") {
         payload.user_id = state.user.id;
-        const { data: created, error } = await sb.from("characters").insert(payload).select().single();
-        if (error) return alert("등록 오류: " + error.message);
-        state.currentCharId = created.id;
-        await sb.from("secret_memos").insert({ character_id: created.id, user_id: state.user.id, tag: "시스템", content: created.name + " 동지의 비밀 메모장이 개설되었습니다." });
-        showToast("[동지 등록 완료]", created.name + " 카드가 발급되었습니다.");
-      } else {
-        const c = getCurChar(); if (!c) return;
-        await sb.from("characters").update(payload).eq("id", c.id);
-        showToast("[기록부 갱신]", name + " 동지의 정보가 수정되었습니다.");
-      }
-      await syncAllData(); switchView("main");
-    };
-
-    document.getElementById("btn-toggle-notice-form").onclick = () => {
-      const box = document.getElementById("notice-write-box");
-      box.style.display = box.style.display === "none" ? "block" : "none";
-    };
-    document.getElementById("btn-submit-notice").onclick = async () => {
-      const title = document.getElementById("notice-title-input").value.trim();
-      const content = document.getElementById("notice-content-input").value.trim();
-      if (!title || !content) return alert("제목과 내용을 모두 입력하세요.");
-      await sb.from("notices").insert({ author_id: state.user.id, title: title, content: content });
-      document.getElementById("notice-title-input").value = ""; document.getElementById("notice-content-input").value = "";
-      document.getElementById("notice-write-box").style.display = "none";
-      showToast("[공지 게시 완료]", "전체 동지들에게 공지가 등록되었습니다.");
-      await syncAllData();
-    };
-    document.getElementById("btn-read-all").onclick = async () => {
-      if (!state.user) return;
-      await sb.from("notifications").update({ is_read: true }).eq("user_id", state.user.id);
-      await syncAllData();
-    };
-  }
-
-  injectStyles();
-  buildUI();
-  bindEvents();
-
-  if (state.user) {
-    document.getElementById("view-auth").style.display = "none";
-    document.getElementById("app-shell").style.display = "block";
-    syncAllData();
-  } else {
-    document.getElementById("view-auth").style.display = "block";
-    document.getElementById("app-shell").style.display = "none";
-  }
+const { data: created, error } = await sb.from("characters").insert(payload).select().single();
+if (error) return alert("등록 오류: " + error.message);
+state.currentCharId = created.id;
+await sb.from("secret_memos").insert({ character_id: created.id, user_id: state.user.id, tag: "시스템", content: created.name + " 동지의 비밀 메모장이 개설되었습니다." });
+} else {
+const c = getCurChar(); if (!c) return;
+await sb.from("characters").update(payload).eq("id", c.id);
+}
+await syncAllData(); switchView("main");
+};
+document.getElementById("btn-delete-char").onclick = async () => {
+const c = getCurChar(); if (!c) return;
+if (!confirm("정말로 [" + c.name + "] 캐릭터와 모든 비밀 메모를 영구 삭제하시겠습니까?")) return;
+await sb.from("characters").delete().eq("id", c.id);
+state.currentCharId = null;
+showToast("[캐릭터 삭제 완료]", c.name + " 기록이 말소되었습니다.");
+await syncAllData(); switchView("main");
+};
+// 1:1 밀담 개설 및 채팅 전송 (전체 알림함 발송 + 활동 1회 자동 연동)
+document.getElementById("btn-create-dm").onclick = async () => {
+const c = getCurChar(); const targetId = document.getElementById("dm-target-select").value;
+const target = state.allChars.find(ch => ch.id === targetId);
+if (!c || !target) return alert("대화할 상대 캐릭터를 선택하세요.");
+const title = c.name + " ↔ " + target.name + " 밀담";
+const { data: room } = await sb.from("chat_rooms").insert({ room_type: "dm", title: title, char1_id: c.id, char2_id: target.id }).select().single();
+if (room) { state.currentRoomId = room.id; await syncAllData(); }
+};
+document.getElementById("btn-send-chat").onclick = async () => {
+const c = getCurChar(); const inp = document.getElementById("chat-msg-input"); const txt = inp.value.trim();
+const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
+if (!c || !curRoom || !txt) return;
+inp.value = "";
+await sb.from("chat_messages").insert({ room_id: curRoom.id, sender_char_id: c.id, sender_name: c.name, sender_photo: c.photo || "", content: txt });
+await notifyEveryone(c.name, "채팅 · " + curRoom.title, txt);
+await recordActivity(c, 1);
+await syncAllData();
+};
+// 원고 게시판 작성 (필명 자동 표기 + 전체 알림함 발송 + 활동 1회 자동 연동)
+document.getElementById("btn-toggle-ms-form").onclick = () => {
+const box = document.getElementById("ms-write-box");
+box.style.display = box.style.display === "none" ? "block" : "none";
+};
+document.getElementById("btn-submit-ms").onclick = async () => {
+const c = getCurChar();
+const title = document.getElementById("ms-title-input").value.trim();
+const content = document.getElementById("ms-content-input").value.trim();
+if (!title || !content) return alert("원고 제목과 내용을 입력하세요.");
+await sb.from("manuscripts").insert({ user_id: state.user.id, pen_name: state.penName, title: title, content: content });
+document.getElementById("ms-title-input").value = ""; document.getElementById("ms-content-input").value = "";
+document.getElementById("ms-write-box").style.display = "none";
+await notifyEveryone(state.penName, "새 원고 게재", "「" + title + "」 원고가 배포되었습니다.");
+if (c) await recordActivity(c, 1);
+await syncAllData();
+};
+document.getElementById("btn-toggle-notice-form").onclick = () => {
+const box = document.getElementById("notice-write-box");
+box.style.display = box.style.display === "none" ? "block" : "none";
+};
+document.getElementById("btn-submit-notice").onclick = async () => {
+const title = document.getElementById("notice-title-input").value.trim();
+const content = document.getElementById("notice-content-input").value.trim();
+if (!title || !content) return alert("제목과 내용을 입력하세요.");
+await sb.from("notices").insert({ author_id: state.user.id, title: title, content: content });
+document.getElementById("notice-title-input").value = ""; document.getElementById("notice-content-input").value = "";
+document.getElementById("notice-write-box").style.display = "none";
+await syncAllData();
+};
+document.getElementById("btn-read-all").onclick = async () => {
+if (!state.user) return;
+await sb.from("notifications").update({ is_read: true }).eq("user_id", state.user.id);
+await syncAllData();
+};
+}
+injectStyles(); injectMoreStyles(); buildUI(); bindEvents();
+if (state.user) {
+document.getElementById("view-auth").style.display = "none";
+document.getElementById("app-shell").style.display = "block";
+syncAllData();
+} else {
+document.getElementById("view-auth").style.display = "block";
+document.getElementById("app-shell").style.display = "none";
+}
 })();
