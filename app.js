@@ -384,24 +384,22 @@ function getWorldYearKST() {
 
   //PT8
       // 3) 지하 접선 채팅 뷰 (단체방 + 1:1 밀담방, 카톡 UI)
+        // 3) 지하 접선 채팅 뷰 (단체방 + 1:1 밀담방, PC/모바일 공통 원클릭 개설)
     const viewChat = el("section", { id: "view-chat", className: "view-page" }, [
       el("div", { className: "card card-red" }, [
         el("div", { className: "card-title" }, [
           el("span", { text: "지하 접선 대화 채널" }),
-          el("span", { style: "font-size:11px; color:#fcd34d;", text: "대화 시 활동 자동 연동" })
+          el("span", { style: "font-size:11px; color:#8C1D18;", text: "대화 시 활동 자동 연동" })
         ]),
         el("div", { id: "chat-room-tabs", style: "display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; margin-bottom:8px;" }),
-        el("div", { style: "display:flex; gap:6px; margin-bottom:8px;" }, [
-          el("select", { id: "dm-target-select", style: "margin:0; flex:1;" }),
-          el("button", { id: "btn-create-dm", className: "btn btn-gold", style: "white-space:nowrap;", text: "+ 1:1 밀담 개설" })
-        ]),
-        el("div", { id: "chat-room-title", style: "font-size:12px; font-weight:700; color:#fcd34d; margin-bottom:2px;" }),
-        el("div", { id: "chat-room-bg", style: "font-size:11.5px; color:#d6d3d1; background:#120d0b; border-left:2px solid #92400e; padding:4px 8px; margin-bottom:6px; display:none;" }),
+        el("div", { id: "chat-room-title", style: "font-size:12px; font-weight:700; color:#181818; margin-bottom:2px;" }),
+        el("div", { id: "chat-room-bg", style: "font-size:11.5px; color:#2E2B26; background:#E3DDD0; border-left:2px solid #8C1D18; padding:4px 8px; margin-bottom:6px; display:none;" }),
         el("div", { id: "chat-msg-box", className: "chat-box" }),
-        el("div", { style: "display:flex; gap:6px;" }, [
+        el("div", { style: "display:flex; gap:6px; margin-bottom:10px;" }, [
           el("input", { id: "chat-msg-input", type: "text", placeholder: "캐릭터로 발언하기...", style: "margin:0; flex:1;" }),
           el("button", { id: "btn-send-chat", className: "btn btn-red", style: "white-space:nowrap;", text: "전송" })
-        ])
+        ]),
+        el("div", { id: "chat-new-dm-area", style: "border-top:1px dashed #8C1D18; padding-top:8px;" })
       ])
     ]);
 
@@ -781,6 +779,26 @@ function getWorldYearKST() {
         onclick: () => { state.dmExpanded = !state.dmExpanded; renderAll(); }
       }));
     }
+        // 채팅 탭 하단: 모바일/PC 공통 1:1 새 밀담 개설 버튼 목록
+    const chatNewDmArea = document.getElementById("chat-new-dm-area");
+    if (chatNewDmArea) {
+      chatNewDmArea.textContent = "";
+      const others = state.allChars.filter(ch => !c || ch.id !== c.id);
+      if (others.length > 0) {
+        chatNewDmArea.appendChild(el("div", { style: "font-size:11.5px; font-weight:700; color:#57524A; margin-bottom:6px;", text: "캐릭터를 선택하여 새 1:1 밀담 개설:" }));
+        const chipWrap = el("div", { style: "display:flex; flex-wrap:wrap; gap:6px;" });
+        others.forEach(ch => {
+          chipWrap.appendChild(el("button", {
+            className: "btn btn-dark",
+            style: "padding:4px 9px; font-size:11.5px;",
+            text: "+ " + ch.name,
+            onclick: () => openDmModal(ch)
+          }));
+        });
+        chatNewDmArea.appendChild(chipWrap);
+      }
+    }
+
 
     // PC 우측 고정 채팅 목록 (단체방 최상단 고정 + 밀담방 개설 세계관 일자 + 10개 초과 접기)
     const pcRoomList = document.getElementById("pc-chat-room-list");
