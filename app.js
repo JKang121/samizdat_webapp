@@ -578,7 +578,17 @@ function getWorldYearKST() {
 
     const unreadNoti = state.notifications.filter(n => !n.is_read).length;
     const unopenedLetters = state.letters.filter(lt => !lt.is_opened).length;
-    triggerDeviceAlert("1966 사미즈다트", "확인하지 않은 전보 또는 밀서가 있습니다.", unreadNoti + unopenedLetters);
+    const unreadCount = unreadNoti + unopenedLetters;
+
+if (unreadCount > 0) {
+  triggerDeviceAlert(
+    "1966 사미즈다트",
+    "확인하지 않은 전보 또는 밀서가 있습니다.",
+    unreadCount
+  );
+} else {
+  if ("setAppBadge" in navigator) navigator.clearAppBadge().catch(() => {});
+}
 
 
     renderAll();
