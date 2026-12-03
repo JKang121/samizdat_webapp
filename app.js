@@ -1202,11 +1202,11 @@ await syncAllData(); switchView("main");
     };
     document.getElementById("btn-close-dm-modal").onclick = closeDmModal;
 
-    document.getElementById("btn-create-dm").onclick = () => {
-      const targetId = document.getElementById("dm-target-select").value;
-      const target = state.allChars.find(ch => ch.id === targetId);
-      openDmModal(target);
-    };
+   // document.getElementById("btn-create-dm").onclick = () => {
+    //  const targetId = document.getElementById("dm-target-select").value;
+    //  const target = state.allChars.find(ch => ch.id === targetId);
+    //  openDmModal(target);
+   // };
 
     document.getElementById("btn-confirm-dm").onclick = async () => {
       const c = getCurChar();
