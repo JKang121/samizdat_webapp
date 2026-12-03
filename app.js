@@ -124,7 +124,7 @@ function getWorldYearKST() {
     const y = parseInt(birthYear, 10);
     if (!y || y < 1850 || y > 2000) return "연령 미상";
     const age = getWorldYearKST() - y + 1;
-    return y + "년생 (만/한국식 " + age + "세)";
+    return y + "년생 " + age + "세)";
   }
   
   function el(tag, attrs, children) {
@@ -240,7 +240,7 @@ function getWorldYearKST() {
     const header = el("header", { className: "top-bar" }, [
       el("button", { id: "btn-open-drawer", className: "icon-btn", text: "≡" }),
       el("div", { className: "world-date-box" }, [
-        el("div", { className: "world-date-sub", text: "★ SAMIZDAT ARCHIVE · KST" }),
+        el("div", { className: "world-date-sub", text: "★ SAMIZDAT ARCHIVE" }),
         el("div", { id: "world-date-display", className: "world-date-main", text: getWorldDateKST() })
       ]),
       el("button", { id: "btn-open-noti", className: "icon-btn" }, [
@@ -284,7 +284,7 @@ function getWorldYearKST() {
     // 1) 메인 뷰: 모든 동지들의 캐릭터 카드 목록 (누구나 프로필2 열람 가능)
     const viewMain = el("section", { id: "view-main", className: "view-page active" }, [
       el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;" }, [
-        el("span", { style: "font-weight:800; color:#ef4444; font-size:15px;", text: "★ 모스크바 지하 출판 동지 명부" }),
+        el("span", { style: "font-weight:800; color:#ef4444; font-size:15px;", text: "★ 디시덴트 비공식 명부" }),
         el("span", { id: "total-char-count", style: "font-size:12px; color:#fcd34d;", text: "" })
       ]),
       el("div", { id: "all-chars-grid" })
@@ -295,7 +295,7 @@ function getWorldYearKST() {
       el("div", { className: "id-card" }, [
         el("div", { style: "display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;" }, [
           el("span", { className: "id-stamp", text: "MY ACTIVE DOSSIER · 1966" }),
-          el("button", { id: "btn-view-prof2", className: "btn btn-gold", style: "padding:3px 8px; font-size:11px;", text: "📖 프로필2 (소설)" })
+          el("button", { id: "btn-view-prof2", className: "btn btn-gold", style: "padding:3px 8px; font-size:11px;", text: "📖 서사" })
         ]),
         el("div", { className: "id-card-top" }, [
           el("div", { id: "card-photo-wrap" }),
@@ -808,7 +808,7 @@ function getWorldYearKST() {
         const isAct = r.id === state.currentRoomId;
         const subTxt = r.room_type === "dm"
           ? ("개설일: " + (r.world_date || "1966년 기록"))
-          : "전체 동지 단체 채널 (상단 고정)";
+          : "단체 채널";
         pcRoomList.appendChild(el("div", {
           className: "pc-room-item" + (isAct ? " active" : ""),
           onclick: async () => { state.currentRoomId = r.id; switchView("chat"); await syncAllData(); }
