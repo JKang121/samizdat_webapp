@@ -124,7 +124,7 @@ function getWorldYearKST() {
     const y = parseInt(birthYear, 10);
     if (!y || y < 1850 || y > 2000) return "연령 미상";
     const age = getWorldYearKST() - y + 1;
-    return y + "년생 " + age + "세)";
+    return y + "년생 " + age + "세";
   }
   
   function el(tag, attrs, children) {
