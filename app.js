@@ -1,7 +1,7 @@
 (async function() {
   // ★ 아래 두 줄에 본인의 Supabase URL과 공개 키(anon/publishable)를 넣으세요!
-  const SUPABASE_URL = "https://nlydlovtxwoqdgbiexyx.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_v5e5KaF2IcSs5aOhRocvFQ_chghQKEZ";
+  const SUPABASE_URL = "https://bcgqkllreqgeugjvtina.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_zD-iNKpmvh8w4k0c4f8m7w_UvSiWgkw";
   
   const SESSION_KEY = "sd_sb_session_v1";
   let currentSession = (() => {
@@ -921,20 +921,11 @@ function getWorldYearKST() {
       const avatar = m.sender_photo
         ? el("img", { src: m.sender_photo, className: "msg-avatar" })
         : el("div", { className: "msg-avatar", text: String(m.sender_name||"?").slice(0,1) });
-      const editBtn = contentEditButton("chat_messages", m);
-      if (editBtn) {
-        editBtn.className = "chat-inline-edit";
-        editBtn.style.cssText = "display:inline-block!important;width:auto!important;min-width:0!important;min-height:0!important;flex:0 0 auto!important;align-self:center!important;padding:2px 3px!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:inherit!important;font-family:inherit!important;font-size:9px!important;font-weight:400!important;line-height:1.2!important;cursor:pointer;white-space:nowrap;";
-        editBtn.type = "button";
-        editBtn.setAttribute("aria-label", m.sender_name + " 메시지 수정");
-      }
       const body = el("div", { className: "msg-body" }, [
-        el("div", { className: "msg-name", style: "display:flex;align-items:center;gap:5px;flex-wrap:wrap;" + (isMine ? "justify-content:flex-end;" : "") }, [
-          el("span", { text: m.sender_name }),
-          editBtn
-        ]),
+        el("div", { className: "msg-name", text: m.sender_name }),
         el("div", { className: "msg-bubble", text: m.content }),
-        el("div", { className: "msg-time", text: fmtDate(m.created_at) })
+        el("div", { className: "msg-time", text: fmtDate(m.created_at) }),
+        contentEditButton("chat_messages",m)
       ]);
       msgBox.appendChild(el("div", { className: "msg-row" + (isMine ? " mine" : "") }, [avatar, body]));
     });
@@ -1637,6 +1628,18 @@ box.style.display = box.style.display === "none" ? "block" : "none";
     const pick=selectNode(issues.map(i=>[i.id,issueLabel(i)+' / '+issuePhase(i)]),shelfFilter);
     pick.onchange=()=>{shelfFilter=pick.value;renderShelf();};root.append(pick);
     const i=issues.find(x=>x.id===shelfFilter);
+    if (i && i.status === 'published') {
+  root.append(button('PDF 내보내기', () => {
+    if (!window.SDPrint) {
+      throw new Error('sd-print.js 로드를 확인해 주세요.');
+    }
+
+    window.SDPrintExtras.openIssue(i, pub.readerLetters,
+      pub.readers,
+      pub.replies);
+  }));
+}
+
     root.append(textBlock('원고 마감: '+when(i.submission_deadline)+'\n편집 마감: '+when(i.edit_deadline)));
     if(i.status==='published'){
       root.append(textBlock('발행: '+when(i.published_at)+' · 본문과 편집 기록은 발행 당시 판본입니다.'),editionContents(i.snapshot));
