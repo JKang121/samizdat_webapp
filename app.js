@@ -617,20 +617,35 @@ function getWorldYearKST() {
     const { data: notices } = await sb.from("notices").select("*").order("created_at", { ascending: false });
     state.notices = notices || [];
     
-    const currentChar = state.myChars.find(c => c.id === state.currentCharId);
-    const myCharName = currentChar ? currentChar.char_name : "";
-    
-    const { data: notis } = await sb.from("notifications").select("*").eq("user_id", state.user.id).order("created_at", { ascending: false });
-    
-    console.log("2. 필터 전 전체 알림 개수:", notis?.length, notis);
-    console.log("3. 내 캐릭터 이름:", myCharName);
+    // 1. 만약 state.myChars가 아직 비어있다면 DB에서 직접 내 캐릭터 조회
+if (!state.myChars || state.myChars.length === 0) {
+  const { data: chars } = await sb.from("characters").select("*").eq("user_id", state.user.id);
+  state.myChars = chars || [];
+}
 
-    state.notifications = (notis || []).filter(n => n.sender_name !== myCharName);
-    //state.notifications = notis || [];
-        const { data: letters } = await sb.from("secret_letters").select("*").order("deliver_at", { ascending: false });
-    const nowIso = new Date().toISOString();
-    // 수신자인 경우 도착 시각(deliver_at)이 지난 밀서만 필터링
-    state.letters = (letters || []).filter(lt => lt.receiver_user_id === state.user.id && lt.deliver_at <= nowIso);
+const currentChar = state.myChars.find(c => c.id === state.currentCharId) || state.myChars[0];
+
+// ★ 핵심 수정: 컬럼명이 char_name, name, sender_name 중 무엇이든 안전하게 꺼내고, 없으면 빈 문자열("") 처리!
+const rawName = currentChar ? (currentChar.char_name || currentChar.name || currentChar.sender_name || "") : "";
+const myCharName = String(rawName).trim();
+
+console.log("내 캐릭터 원본 데이터:", currentChar);
+console.log("추출된 내 캐릭터 이름:", myCharName);
+
+// 2. 알림 조회
+const { data: notis } = await sb
+  .from("notifications")
+  .select("*")
+  .eq("user_id", state.user.id)
+  .order("created_at", { ascending: false });
+
+// 3. 필터링 (보낸 사람 이름이 내 캐릭터 이름과 같으면 제외)
+state.notifications = (notis || []).filter(n => {
+  const sender = n.sender_name ? String(n.sender_name).trim() : "";
+  if (!sender || !myCharName) return true;
+  return sender !== myCharName;
+});
+
 
     const unreadNoti = state.notifications.filter(n => !n.is_read).length;
     const unopenedLetters = state.letters.filter(lt => !lt.is_opened).length;
