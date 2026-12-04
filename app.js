@@ -1,4 +1,4 @@
-(function() {
+(async function() {
   // ★ 아래 두 줄에 본인의 Supabase URL과 공개 키(anon/publishable)를 넣으세요!
   const SUPABASE_URL = "https://nlydlovtxwoqdgbiexyx.supabase.co";
   const SUPABASE_ANON_KEY = "sb_publishable_v5e5KaF2IcSs5aOhRocvFQ_chghQKEZ";
@@ -13,6 +13,41 @@
     if (sess) localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
     else localStorage.removeItem(SESSION_KEY);
   }
+async function ensureValidSession() {
+  if (!currentSession) return null;
+
+  // 토큰 만료 시간 확인 (여유 있게 만료 1분 전부터 갱신 시도)
+  const nowInSec = Math.floor(Date.now() / 1000);
+  if (currentSession.expires_at && currentSession.expires_at - 60 > nowInSec) {
+    return currentSession; // 아직 유효하면 그대로 사용!
+  }
+
+  // 만료되었다면 refresh_token으로 새 세션 발급받기
+  if (currentSession.refresh_token) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_ANON_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ refresh_token: currentSession.refresh_token })
+      });
+
+      if (res.ok) {
+        const newSession = await res.json();
+        saveSession(newSession); // 새 세션을 localStorage에 덮어쓰기!
+        return newSession;
+      }
+    } catch (e) {
+      console.error("세션 갱신 실패:", e);
+    }
+  }
+
+  // 리프레시 토큰마저 만료된 경우에만 로그아웃 처리
+  saveSession(null);
+  return null;
+}
 
   async function sbAuthReq(path, body) {
     const res = await fetch(SUPABASE_URL + "/auth/v1" + path, {
@@ -568,9 +603,13 @@ function getWorldYearKST() {
 
     const { data: notices } = await sb.from("notices").select("*").order("created_at", { ascending: false });
     state.notices = notices || [];
-
+    
+    const currentChar = state.myChars.find(c => c.id === state.currentCharId);
+    const myCharName = currentChar ? currentChar.char_name : "";
+    
     const { data: notis } = await sb.from("notifications").select("*").eq("user_id", state.user.id).order("created_at", { ascending: false });
-    state.notifications = notis || [];
+    state.notifications = (notis || []).filter(n => n.sender_name !== myCharName);
+    //state.notifications = notis || [];
         const { data: letters } = await sb.from("secret_letters").select("*").order("deliver_at", { ascending: false });
     const nowIso = new Date().toISOString();
     // 수신자인 경우 도착 시각(deliver_at)이 지난 밀서만 필터링
@@ -1402,6 +1441,42 @@ box.style.display = box.style.display === "none" ? "block" : "none";
   injectPosterTheme();
   buildUI();
   bindEvents();
+  
+async function ensureValidSession() {
+  if (!currentSession) return null;
+
+  const nowInSec = Math.floor(Date.now() / 1000);
+  if (currentSession.expires_at && currentSession.expires_at - 60 > nowInSec) {
+    return currentSession;
+  }
+
+  if (currentSession.refresh_token) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: {
+          "apikey": SUPABASE_ANON_KEY,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ refresh_token: currentSession.refresh_token })
+      });
+
+      if (res.ok) {
+        const newSession = await res.json();
+        saveSession(newSession);
+        state.user = newSession.user; // ★ 갱신된 유저 정보도 state에 반영
+        return newSession;
+      }
+    } catch (e) {
+      console.error("세션 갱신 실패:", e);
+    }
+  }
+
+  saveSession(null);
+  state.user = null;
+  return null;
+}
+
 
   if (state.user) {
     document.getElementById("view-auth").style.display = "none";
