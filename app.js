@@ -302,7 +302,7 @@ function getWorldYearKST() {
     const header = el("header", { className: "top-bar" }, [
       el("button", { id: "btn-open-drawer", className: "icon-btn", text: "≡" }),
       el("div", { className: "world-date-box" }, [
-        el("div", { className: "world-date-sub", text: "★ SAMIZDAT ARCHIVE" }),
+        el("div", { className: "world-date-sub", text: "★ СКВОЗНЯК ★" }),
         el("div", { id: "world-date-display", className: "world-date-main", text: getWorldDateKST() })
       ]),
       el("button", { id: "btn-open-noti", className: "icon-btn" }, [
@@ -323,7 +323,7 @@ function getWorldYearKST() {
     ]);
 
         const drawer = el("aside", { id: "side-drawer" }, [
-      el("div", { style: "font-weight:800; color:#ef4444; font-size:15px; padding-bottom:6px; border-bottom:1px solid #3f2e26;", text: "★ 1966 사미즈다트 메뉴" }),
+      el("div", { style: "font-weight:800; color:#ef4444; font-size:15px; padding-bottom:6px; border-bottom:1px solid #3f2e26;", text: "★ СКВОЗНЯК 메뉴" }),
       el("div", { style: "font-size:11px; color:#a8a29e;", text: "활동 중인 내 캐릭터" }),
       el("select", { id: "charSwitcher", style: "margin-bottom:2px; background:#291d18; color:#fcd34d; border-color:#92400e; font-weight:700;" }),
       el("button", { id: "btn-start-create-char", className: "btn btn-gold", style: "margin-bottom:4px;", text: "+ 새 캐릭터 추가 (양식 작성)" }),
