@@ -921,11 +921,20 @@ function getWorldYearKST() {
       const avatar = m.sender_photo
         ? el("img", { src: m.sender_photo, className: "msg-avatar" })
         : el("div", { className: "msg-avatar", text: String(m.sender_name||"?").slice(0,1) });
+      const editBtn = contentEditButton("chat_messages", m);
+      if (editBtn) {
+        editBtn.className = "chat-inline-edit";
+        editBtn.style.cssText = "display:inline-block!important;width:auto!important;min-width:0!important;min-height:0!important;flex:0 0 auto!important;align-self:center!important;padding:2px 3px!important;margin:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;color:inherit!important;font-family:inherit!important;font-size:9px!important;font-weight:400!important;line-height:1.2!important;cursor:pointer;white-space:nowrap;";
+        editBtn.type = "button";
+        editBtn.setAttribute("aria-label", m.sender_name + " 메시지 수정");
+      }
       const body = el("div", { className: "msg-body" }, [
-        el("div", { className: "msg-name", text: m.sender_name }),
+        el("div", { className: "msg-name", style: "display:flex;align-items:center;gap:5px;flex-wrap:wrap;" + (isMine ? "justify-content:flex-end;" : "") }, [
+          el("span", { text: m.sender_name }),
+          editBtn
+        ]),
         el("div", { className: "msg-bubble", text: m.content }),
-        el("div", { className: "msg-time", text: fmtDate(m.created_at) }),
-        contentEditButton("chat_messages",m)
+        el("div", { className: "msg-time", text: fmtDate(m.created_at) })
       ]);
       msgBox.appendChild(el("div", { className: "msg-row" + (isMine ? " mine" : "") }, [avatar, body]));
     });
