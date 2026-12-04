@@ -1,7 +1,7 @@
 (async function() {
   // ★ 아래 두 줄에 본인의 Supabase URL과 공개 키(anon/publishable)를 넣으세요!
-  const SUPABASE_URL = "https://nlydlovtxwoqdgbiexyx.supabase.co";
-  const SUPABASE_ANON_KEY = "sb_publishable_v5e5KaF2IcSs5aOhRocvFQ_chghQKEZ";
+  const SUPABASE_URL = "https://bcgqkllreqgeugjvtina.supabase.co";
+  const SUPABASE_ANON_KEY = "sb_publishable_zD-iNKpmvh8w4k0c4f8m7w_UvSiWgkw";
   
   const SESSION_KEY = "sd_sb_session_v1";
   let currentSession = (() => {
@@ -1499,7 +1499,7 @@ box.style.display = box.style.display === "none" ? "block" : "none";
   }
   function contentEditButton(table,row){
     if(!ownContent(table,row))return null;
-    return button('수정',()=>{
+    const edit = button('수정',()=>{
       const title=('title' in row)?field('제목',row.title):null;
       const content=field('내용',row.content,'textarea');
       openDialog('게시 내용 수정',[...(title?[title.node]:[]),content.node,textBlock('수정으로 활동 횟수가 추가되거나 전체 알림이 다시 발송되지 않습니다.')],async()=>{
@@ -1510,6 +1510,8 @@ box.style.display = box.style.display === "none" ? "block" : "none";
         await write(table,'PATCH',body,'id=eq.'+row.id);
       });
     });
+    edit.style.cssText += ';display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:0;min-height:0;padding:2px 6px;font-size:10px;line-height:1.2;margin:4px 0 0;white-space:nowrap;';
+    return edit;
   }
   function noteView(notes,interactiveMs=null){
     const root=el('div');
