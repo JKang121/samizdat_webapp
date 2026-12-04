@@ -14,15 +14,26 @@
     else localStorage.removeItem(SESSION_KEY);
   }
 async function ensureValidSession() {
-  if (!currentSession) return null;
-
-  // 토큰 만료 시간 확인 (여유 있게 만료 1분 전부터 갱신 시도)
-  const nowInSec = Math.floor(Date.now() / 1000);
-  if (currentSession.expires_at && currentSession.expires_at - 60 > nowInSec) {
-    return currentSession; // 아직 유효하면 그대로 사용!
+  if (!currentSession || !currentSession.access_token) {
+    saveSession(null);
+    state.user = null;
+    return null;
   }
 
-  // 만료되었다면 refresh_token으로 새 세션 발급받기
+  // 1. JWT 토큰 내부의 실제 만료 시간(exp)을 직접 해독해서 확인 (가장 정확함)
+  try {
+    const payload = JSON.parse(atob(currentSession.access_token.split('.')[1]));
+    const nowInSec = Math.floor(Date.now() / 1000);
+    
+    // 만료까지 5분(300초) 이상 남았다면 갱신하지 않고 그대로 사용!
+    if (payload.exp && payload.exp - 300 > nowInSec) {
+      return currentSession;
+    }
+  } catch (e) {
+    console.warn("토큰 파싱 실패, 갱신 시도");
+  }
+
+  // 2. 만료 임박 또는 만료 시 refresh_token으로 갱신
   if (currentSession.refresh_token) {
     try {
       const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
@@ -36,16 +47,18 @@ async function ensureValidSession() {
 
       if (res.ok) {
         const newSession = await res.json();
-        saveSession(newSession); // 새 세션을 localStorage에 덮어쓰기!
+        saveSession(newSession);
+        state.user = newSession.user;
         return newSession;
       }
     } catch (e) {
-      console.error("세션 갱신 실패:", e);
+      console.error("세션 갱신 네트워크 오류:", e);
     }
   }
 
-  // 리프레시 토큰마저 만료된 경우에만 로그아웃 처리
+  // 3. 갱신 실패(401 등) 시 만료된 세션 깨끗이 삭제
   saveSession(null);
+  state.user = null;
   return null;
 }
 
