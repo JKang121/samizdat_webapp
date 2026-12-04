@@ -617,33 +617,27 @@ function getWorldYearKST() {
     const { data: notices } = await sb.from("notices").select("*").order("created_at", { ascending: false });
     state.notices = notices || [];
     
-    // 1. 만약 state.myChars가 아직 비어있다면 DB에서 직접 내 캐릭터 조회
-if (!state.myChars || state.myChars.length === 0) {
-  const { data: chars } = await sb.from("characters").select("*").eq("user_id", state.user.id);
-  state.myChars = chars || [];
-}
+    const myActiveRoomIds = (state.rooms || [])
+  .filter(r => !r.char_id || r.char_id === state.currentCharId)
+  .map(r => String(r.id));
 
-const currentChar = state.myChars.find(c => c.id === state.currentCharId) || state.myChars[0];
-
-// ★ 핵심 수정: 컬럼명이 char_name, name, sender_name 중 무엇이든 안전하게 꺼내고, 없으면 빈 문자열("") 처리!
-const rawName = currentChar ? (currentChar.char_name || currentChar.name || currentChar.sender_name || "") : "";
-const myCharName = String(rawName).trim();
-
-console.log("내 캐릭터 원본 데이터:", currentChar);
-console.log("추출된 내 캐릭터 이름:", myCharName);
-
-// 2. 알림 조회
 const { data: notis } = await sb
   .from("notifications")
   .select("*")
-  .eq("user_id", state.user.id)
   .order("created_at", { ascending: false });
 
-// 3. 필터링 (보낸 사람 이름이 내 캐릭터 이름과 같으면 제외)
+// 3. 필터링 적용
 state.notifications = (notis || []).filter(n => {
-  const sender = n.char_name ? String(n.char_name).trim() : "";
-  if (!sender || !myCharName) return true;
-  return sender !== myCharName;
+  // 조건 A: 보낸 사람(user_id)이 내 계정이면 무조건 제외! (본캐가 보낸 게 부캐에 오는 것도 차단)
+  if (n.user_id === state.user.id) return false;
+
+  // 조건 B: 채팅방 알림(target_view === "chat")인 경우, 현재 선택된 내 캐릭터가 속한 방(target_id)의 알림만 허용!
+  if (n.target_view === "chat" && n.target_id) {
+    return myActiveRoomIds.includes(String(n.target_id));
+  }
+
+  // 그 외 전체 공지나 게시글 알림 등은 표시
+  return true;
 });
 
 
