@@ -617,7 +617,7 @@ function getWorldYearKST() {
     const { data: notices } = await sb.from("notices").select("*").order("created_at", { ascending: false });
     state.notices = notices || [];
     
-        /    // 1. DB에서 내 계정 알림 불러오기 
+      // 1. DB에서 내 계정 알림 불러오기 
     const { data: notis } = await sb
       .from("notifications")
       .select("*")
