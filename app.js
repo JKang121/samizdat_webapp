@@ -8,59 +8,80 @@
     try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (_) { return null; }
   })();
 
+  const ACTIVE_KEY = SESSION_KEY + "_last_active";
+  const IDLE_MS = 86400000;
+  let refreshing = null;
   function saveSession(sess) {
     currentSession = sess;
     if (sess) localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
-    else localStorage.removeItem(SESSION_KEY);
+    else { localStorage.removeItem(SESSION_KEY); localStorage.removeItem(ACTIVE_KEY); }
   }
-async function ensureValidSession() {
-  if (!currentSession || !currentSession.access_token) {
-    saveSession(null);
-    state.user = null;
-    return null;
+  function storedSession() { try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch (_) { return null; } }
+  function idleExpired() { const n=Number(localStorage.getItem(ACTIVE_KEY)); return n>0 && Date.now()-n>=IDLE_MS; }
+  function expireSession() {
+    saveSession(null); state.user=null; state.isAdmin=false;
+    const a=document.getElementById("view-auth"), b=document.getElementById("app-shell");
+    if(a) a.style.display="flex"; if(b) b.style.display="none";
+    document.querySelectorAll("dialog[open]").forEach(d=>d.close());
   }
-
-  // 1. JWT 토큰 내부의 실제 만료 시간(exp)을 직접 해독해서 확인 (가장 정확함)
-  try {
-    const payload = JSON.parse(atob(currentSession.access_token.split('.')[1]));
-    const nowInSec = Math.floor(Date.now() / 1000);
-    
-    // 만료까지 5분(300초) 이상 남았다면 갱신하지 않고 그대로 사용!
-    if (payload.exp && payload.exp - 300 > nowInSec) {
-      return currentSession;
-    }
-  } catch (e) {
-    console.warn("토큰 파싱 실패, 갱신 시도");
+  function noteActivity() {
+    if (!currentSession) return;
+    if (idleExpired()) return expireSession();
+    localStorage.setItem(ACTIVE_KEY,String(Date.now()));
   }
-
-  // 2. 만료 임박 또는 만료 시 refresh_token으로 갱신
-  if (currentSession.refresh_token) {
+  function expiry(sess) {
     try {
-      const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-        method: "POST",
-        headers: {
-          "apikey": SUPABASE_ANON_KEY,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ refresh_token: currentSession.refresh_token })
-      });
-
-      if (res.ok) {
-        const newSession = await res.json();
-        saveSession(newSession);
-        state.user = newSession.user;
-        return newSession;
-      }
-    } catch (e) {
-      console.error("세션 갱신 네트워크 오류:", e);
-    }
+      let p=sess.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+      return Number(JSON.parse(atob(p.padEnd(Math.ceil(p.length/4)*4,'='))).exp)||0;
+    } catch (_) { return Number(sess?.expires_at)||0; }
   }
-
-  // 3. 갱신 실패(401 등) 시 만료된 세션 깨끗이 삭제
-  saveSession(null);
-  state.user = null;
-  return null;
-}
+  async function ensureValidSession(force=false) {
+    if(idleExpired()) { expireSession(); return null; }
+    if(refreshing) return refreshing;
+    const run=async()=>{
+      currentSession=storedSession();
+      if(!currentSession?.access_token) { expireSession(); return null; }
+      if(!force && expiry(currentSession)>Date.now()/1000+60) { state.user=currentSession.user; return currentSession; }
+      const old=currentSession;
+      if(!old.refresh_token) { expireSession(); return null; }
+      const res=await fetch(SUPABASE_URL+'/auth/v1/token?grant_type=refresh_token',{
+        method:'POST',headers:{apikey:SUPABASE_ANON_KEY,'Content-Type':'application/json'},
+        body:JSON.stringify({refresh_token:old.refresh_token})
+      });
+      const data=await res.json().catch(()=>({})), latest=storedSession();
+      if(!latest || latest.user?.id!==old.user?.id) return null;
+      if(!res.ok) {
+        if(latest.refresh_token!==old.refresh_token && expiry(latest)>Date.now()/1000+10) { currentSession=latest;state.user=latest.user;return latest; }
+        if([400,401,403].includes(res.status)) { expireSession(); return null; }
+        throw new Error(data.msg||data.message||'인증 서버 연결 오류');
+      }
+      saveSession(data);state.user=data.user;return data;
+    };
+    refreshing=navigator.locks ? navigator.locks.request(SESSION_KEY+'_refresh',run) : run();
+    try{return await refreshing;}finally{refreshing=null;}
+  }
+  async function authFetch(url, options={}) {
+    let sess=await ensureValidSession(); if(!sess) throw new Error('다시 로그인해 주세요.');
+    const send=x=>{const h=new Headers(options.headers||{});h.set('apikey',SUPABASE_ANON_KEY);h.set('Authorization','Bearer '+x.access_token);return fetch(url,{...options,headers:h});};
+    let res=await send(sess);
+    if(res.status===401) {sess=await ensureValidSession(true);if(!sess)throw new Error('다시 로그인해 주세요.');res=await send(sess);}
+    return res;
+  }
+  async function api(path, options={}) {
+    const res=await authFetch(SUPABASE_URL+'/rest/v1/'+path,{
+      ...options,headers:{'Content-Type':'application/json',Prefer:'return=representation',...(options.headers||{})}
+    });
+    const text=await res.text();let data;
+    try{data=text?JSON.parse(text):null;}catch(_){throw new Error('서버 응답 형식 오류 ('+res.status+')');}
+    if(!res.ok) {const err=new Error([res.status,data?.code,data?.message||text].filter(Boolean).join(' / '));err.status=res.status;throw err;}
+    return data;
+  }
+  async function rpc(name,args) {return api('rpc/'+name,{method:'POST',body:JSON.stringify(args)});}
+  async function write(table, method, body, filters='') {
+    const data=await api(table+(filters?'?'+filters:''),{method,body:body===undefined?undefined:JSON.stringify(body)});
+    if(!Array.isArray(data)||!data.length) throw new Error('변경된 항목이 없습니다. 권한과 대상 항목을 확인하세요.');
+    return data;
+  }
 
   async function sbAuthReq(path, body) {
     const res = await fetch(SUPABASE_URL + "/auth/v1" + path, {
@@ -70,7 +91,7 @@ async function ensureValidSession() {
     });
     const data = await res.json();
     if (!res.ok) return { data: null, error: { message: data.error_description || data.msg || data.message || "인증 오류" } };
-    if (data.access_token) saveSession(data);
+    if (data.access_token) { saveSession(data); localStorage.setItem(ACTIVE_KEY,String(Date.now())); }
     return { data, error: null };
   }
 
@@ -85,22 +106,15 @@ async function ensureValidSession() {
       insert(obj) { method = "POST"; payload = obj; return builder; },
       update(obj) { method = "PATCH"; payload = obj; return builder; },
       delete() { method = "DELETE"; return builder; },
-      async then(resolve) {
-        const token = currentSession ? currentSession.access_token : SUPABASE_ANON_KEY;
-        const headers = {
-          "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + token,
-          "Content-Type": "application/json", "Prefer": "return=representation"
-        };
-        const url = SUPABASE_URL + "/rest/v1/" + table + (query.length ? "?" + query.join("&") : "");
-        try {
-          const res = await fetch(url, { method, headers, body: payload ? JSON.stringify(payload) : undefined });
-          const text = await res.text();
-          const data = text ? JSON.parse(text) : null;
-          if (!res.ok) return resolve({ data: null, error: { message: (data && data.message) || "DB 오류" } });
-          return resolve({ data: singleMode ? (Array.isArray(data) ? data[0] || null : data) : data, error: null });
-        } catch (err) {
-          return resolve({ data: null, error: { message: err.message } });
-        }
+      then(resolve,reject) {
+        return (async()=>{
+          try {
+            const data=await api(table+(query.length?'?'+query.join('&'):''),{
+              method,body:payload?JSON.stringify(payload):undefined
+            });
+            return {data:singleMode?(Array.isArray(data)?data[0]||null:data):data,error:null};
+          } catch(err) {return {data:null,error:{message:err.message,status:err.status}};}
+        })().then(resolve,reject);
       }
     };
     return builder;
@@ -157,15 +171,15 @@ async function ensureValidSession() {
  //PT3
    function getWorldDateKST() {
     const now = new Date();
-    const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+    const utcMs = now.getTime();
     const kst = new Date(utcMs + (9 * 3600000));
-    return (kst.getFullYear() - 60) + "년 " + (kst.getMonth() + 1) + "월 " + kst.getDate() + "일";
+    return (kst.getUTCFullYear() - 60) + "년 " + (kst.getUTCMonth() + 1) + "월 " + kst.getUTCDate() + "일";
   }
 function getWorldYearKST() {
     const now = new Date();
-    const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+    const utcMs = now.getTime();
     const kst = new Date(utcMs + (9 * 3600000));
-    return kst.getFullYear() - 60;
+    return kst.getUTCFullYear() - 60;
   }
 
   function calcKoreanAge(birthYear) {
@@ -573,134 +587,81 @@ function getWorldYearKST() {
     return new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
   }
 
+  let syncing=null;
   async function syncAllData() {
-    if (!state.user) return;
-    const { data: prof } = await sb.from("profiles").select("is_admin, pen_name").eq("id", state.user.id).maybeSingle();
-    state.isAdmin = !!(prof && prof.is_admin);
-    state.penName = (prof && prof.pen_name) ? prof.pen_name : "무명 동지";
-
-    const { data: allChars } = await sb.from("characters").select("*").order("created_at", { ascending: true });
-    state.allChars = allChars || [];
-    state.myChars = state.allChars.filter(c => c.user_id === state.user.id);
-
-    if (state.myChars.length === 0) {
-      state.currentCharId = null;
-      openCharForm("create");
-    } else if (!state.currentCharId || !state.myChars.some(c => c.id === state.currentCharId)) {
-      state.currentCharId = state.myChars[0].id;
+    const predecessor=syncing;
+    const task=(async()=>{
+      if(predecessor)try{await predecessor;}catch(_){}
+      try{await loadData();}catch(err){console.error(err);if(state.user)showToast('[불러오기 실패]',err.message);}
+    })();
+    syncing=task;
+    try{await task;}finally{if(syncing===task)syncing=null;}
+  }
+  async function loadData() {
+    const sess=await ensureValidSession(); if(!sess)return;
+    const uid=sess.user.id, oldRoom=state.currentRoomId,oldChar=state.currentCharId;
+    const [profiles,chars,rooms,ms,notices,notis,letters]=await Promise.all([
+      api('profiles?select=is_admin,pen_name&id=eq.'+uid),api('characters?select=*&order=created_at.asc'),
+      api('chat_rooms?select=*&order=created_at.asc'),api('manuscripts?select=*&order=created_at.desc'),
+      api('notices?select=*&order=created_at.desc'),api('notifications?select=*&user_id=eq.'+uid+'&order=created_at.desc'),
+      api('secret_letters?select=*&receiver_user_id=eq.'+uid+'&order=deliver_at.desc')
+    ]);
+    if(!profiles.length){
+      await rpc('sd_ensure_profile',{});
+      profiles.push({is_admin:false,pen_name:'무명 동지'});
     }
-
-    const cur = getCurChar();
-    if (cur) {
-      const { data: memos } = await sb.from("secret_memos").select("*").eq("character_id", cur.id).order("created_at", { ascending: false });
-      state.memos = memos || [];
-    } else {
-      state.memos = [];
-    }
-
-    const { data: rooms } = await sb.from("chat_rooms").select("*").order("created_at", { ascending: true });
-    state.rooms = rooms || [];
-    if (state.rooms.length > 0 && (!state.currentRoomId || !state.rooms.some(r => r.id === state.currentRoomId))) {
-      state.currentRoomId = state.rooms[0].id;
-    }
-
-    if (state.currentRoomId) {
-      const { data: msgs } = await sb.from("chat_messages").select("*").eq("room_id", state.currentRoomId).order("created_at", { ascending: true });
-      state.messages = msgs || [];
-    } else {
-      state.messages = [];
-    }
-
-    const { data: ms } = await sb.from("manuscripts").select("*").order("created_at", { ascending: false });
-    state.manuscripts = ms || [];
-
-    const { data: notices } = await sb.from("notices").select("*").order("created_at", { ascending: false });
-    state.notices = notices || [];
-    
-          // 1. DB에서 내 계정 알림 불러오기
-    const { data: notis } = await sb
-      .from("notifications")
-      .select("*")
-      .eq("user_id", state.user.id)
-      .order("created_at", { ascending: false });
-
-    // 2. ★ 현재 접속(선택) 중인 내 캐릭터 1개만 찾기! (본캐·부캐 서로 주고받는 알림은 살리기 위함)
-    const activeChar = (state.myChars || []).find(c => String(c.id) === String(state.currentCharId)) || (state.myChars && state.myChars[0]);
-    const activeCharId = activeChar ? activeChar.id : null;
-    const myCharName = activeChar ? String(activeChar.char_name || activeChar.name || "").trim() : "";
-
-    // 3. 현재 접속 캐릭터가 속한 방 ID 목록
-    const myActiveRoomIds = (state.rooms || [])
-      .filter(r => {
-        if (!activeCharId) return true;
-        if (r.room_type !== "dm") return true;
-        return String(r.char1_id) === String(activeCharId) || String(r.char2_id) === String(activeCharId);
-      })
-      .map(r => String(r.id));
-
-    // 4. 필터링 적용
-    state.notifications = (notis || []).filter(n => {
-      // [조건 A] 지금 접속한 '내 현재 캐릭터(myCharName)'가 직접 보낸 알림만 제외!
-      const sender = String(n.sender_name || n.char_name || "").trim();
-      if (sender && myCharName && sender === myCharName) return false;
-
-      // [조건 B] 채팅방 알림인 경우, 현재 접속 캐릭터가 속한 방(target_id)의 알림만 표시
-      if (n.target_view === "chat" && n.target_id) {
-        return myActiveRoomIds.includes(String(n.target_id));
-      }
-
-      return true;
-    });
-
-
-
-    const unreadNoti = state.notifications.filter(n => !n.is_read).length;
-    const unopenedLetters = state.letters.filter(lt => !lt.is_opened).length;
-    const unreadCount = unreadNoti + unopenedLetters;
-
-if (unreadCount > 0) {
-  triggerDeviceAlert(
-    "1966 사미즈다트",
-    "확인하지 않은 전보 또는 밀서가 있습니다.",
-    unreadCount
-  );
-} else {
-  if ("setAppBadge" in navigator) navigator.clearAppBadge().catch(() => {});
-}
-
-
+    const mine=chars.filter(c=>c.user_id===uid);
+    const cur=mine.find(c=>String(c.id)===String(oldChar))||mine[0];
+    const visibleRooms=rooms.filter(r=>r.room_type!=='dm'||(cur&&[r.char1_id,r.char2_id].includes(cur.id)));
+    const room=visibleRooms.find(r=>String(r.id)===String(oldRoom))||visibleRooms[0];
+    const [memos,msgs]=await Promise.all([
+      cur?api('secret_memos?select=*&character_id=eq.'+cur.id+'&order=created_at.desc'):[],
+      room?api('chat_messages?select=*&room_id=eq.'+room.id+'&order=created_at.asc'):[]
+    ]);
+    let publication;
+    try {
+      const [issues,notes,readers,readerLetters,replies]=await Promise.all([
+        api('sd_issues?select=*&order=issue_year.desc,issue_month.desc'),
+        api('sd_editorial_notes?select=*&order=created_at.asc'),api('sd_readers?select=*&order=created_at.asc'),
+        api('sd_reader_letters?select=*&order=release_at.asc'),api('sd_letter_replies?select=*&order=created_at.asc')
+      ]);
+      publication={issues,notes,readers,readerLetters,replies,error:null};
+    } catch(err) {publication={...pub,error:err.message};}
+    if(!state.user||state.user.id!==uid||state.currentCharId!==oldChar||state.currentRoomId!==oldRoom)return;
+    state.isAdmin=!!profiles[0]?.is_admin;state.penName=profiles[0]?.pen_name||'무명 동지';
+    state.allChars=chars;state.myChars=mine;state.currentCharId=cur?.id||null;
+    state.rooms=visibleRooms;state.currentRoomId=room?.id||null;
+    state.memos=memos;state.messages=msgs;state.manuscripts=ms;state.notices=notices;
+    state.letters=letters.filter(l=>Date.parse(l.deliver_at)<=Date.now()&&l.receiver_char_id===cur?.id);
+    state.notifications=notis.filter(n=>!(n.char_name&&n.char_name===cur?.name)&&
+      !(n.target_view==='chat'&&n.target_id&&!visibleRooms.some(r=>r.id===n.target_id)));
+    pub={...pub,...publication};
+    const unread=state.notifications.filter(n=>!n.is_read).length+state.letters.filter(l=>!l.is_opened).length;
+    if(unread>0&&unread!==lastUnread)try{triggerDeviceAlert('1966 사미즈다트','확인하지 않은 전보 또는 밀서가 있습니다.',unread);}catch(err){console.warn(err);}
+    if(!unread&&'clearAppBadge' in navigator)navigator.clearAppBadge().catch(()=>{});
+    lastUnread=unread;
+    if(!mine.length&&!(state.formMode==='create'&&document.getElementById('view-profile').classList.contains('active')))openCharForm('create');
     renderAll();
   }
 
   // 개인 비밀메모 + 개인 알림함 기록 (떡밥, 티켓, 난입/잉크소실용)
   async function pushLogAndNotify(char, tag, text) {
-    await sb.from("secret_memos").insert({ character_id: char.id, user_id: char.user_id, tag: tag, content: text });
+    await write('secret_memos','POST',{character_id:char.id,user_id:char.user_id,tag,content:text});
     await sb.from("notifications").insert({ user_id: char.user_id, char_name: char.name, tag: tag, content: text });
     showToast("[" + char.name + " · " + tag + "]", text);
     await syncAllData();
   }
 
   // 전체 동지 알림함 발송 (채팅 발언, 새 원고 게재용)
-    async function notifyEveryone(senderName, tag, text, targetView = "", targetId = "") {
-    await fetch(SUPABASE_URL + "/rest/v1/rpc/broadcast_notification", {
-      method: "POST",
-      headers: {
-        "apikey": SUPABASE_ANON_KEY,
-        "Authorization": "Bearer " + (currentSession ? currentSession.access_token : SUPABASE_ANON_KEY),
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        p_char_name: senderName, p_tag: tag, p_content: text,
-        p_target_view: targetView, p_target_id: targetId
-      })
-    });
+  async function notifyEveryone(senderName,tag,text,targetView='',targetId='') {
+    try {await rpc('broadcast_notification',{p_char_name:senderName,p_tag:tag,p_content:text,p_target_view:targetView,p_target_id:targetId});}
+    catch(err){console.error(err);showToast('[알림 전송 실패]','본문은 저장됐지만 알림 발송은 실패했습니다.');}
   }
 
 
   async function updateCharField(char, patch) {
-    Object.assign(char, patch);
-    renderFloatingHud();
-    await sb.from("characters").update(patch).eq("id", char.id);
+    await write('characters','PATCH',patch,'id=eq.'+char.id);
+    Object.assign(char,patch);renderFloatingHud();
   }
 
  //PT10
@@ -767,7 +728,7 @@ if (unreadCount > 0) {
     hud.append(head, stats, banner, row1, row2);
   }
 
-  function renderAll() {
+  function renderLegacy() {
     document.getElementById("world-date-display").textContent = getWorldDateKST();
     const c = getCurChar();
     const sel = document.getElementById("charSwitcher");
@@ -952,20 +913,23 @@ if (unreadCount > 0) {
 
 
     const msgBox = document.getElementById("chat-msg-box");
-    msgBox.textContent = "";
+    const oldScroll=msgBox.scrollTop,nearBottom=msgBox.scrollHeight-msgBox.scrollTop-msgBox.clientHeight<60;
+    const changedRoom=msgBox.dataset.roomId!==String(state.currentRoomId);
+    msgBox.dataset.roomId=String(state.currentRoomId);msgBox.textContent = "";
     state.messages.forEach(m => {
       const isMine = c && m.sender_char_id === c.id;
       const avatar = m.sender_photo
         ? el("img", { src: m.sender_photo, className: "msg-avatar" })
-        : el("div", { className: "msg-avatar", text: m.sender_name.slice(0, 1) });
+        : el("div", { className: "msg-avatar", text: String(m.sender_name||"?").slice(0,1) });
       const body = el("div", { className: "msg-body" }, [
         el("div", { className: "msg-name", text: m.sender_name }),
         el("div", { className: "msg-bubble", text: m.content }),
-        el("div", { className: "msg-time", text: fmtDate(m.created_at) })
+        el("div", { className: "msg-time", text: fmtDate(m.created_at) }),
+        contentEditButton("chat_messages",m)
       ]);
       msgBox.appendChild(el("div", { className: "msg-row" + (isMine ? " mine" : "") }, [avatar, body]));
     });
-    msgBox.scrollTop = msgBox.scrollHeight;
+    msgBox.scrollTop=(nearBottom||changedRoom)?msgBox.scrollHeight:oldScroll;
 
     // 원고 게시판 렌더링
     document.getElementById("ms-penname-preview").textContent = "게시 필명 (" + (c ? c.name : "미선택") + "): " + (c && c.pen_name ? c.pen_name : "무명 동지");
@@ -992,7 +956,8 @@ if (unreadCount > 0) {
     state.notices.forEach(nt => {
       noticeList.appendChild(el("div", { className: "log-item" }, [
         el("div", { className: "log-meta" }, [el("strong", { style: "color:#fcd34d;", text: nt.title }), el("span", { text: fmtDate(nt.created_at) })]),
-        el("div", { style: "font-size:13px; white-space:pre-line;", text: nt.content })
+        el("div", { style: "font-size:13px; white-space:pre-line;", text: nt.content }),
+        contentEditButton("notices",nt)
       ]));
     });
 
@@ -1015,7 +980,7 @@ if (unreadCount > 0) {
               className: "btn btn-red", style: "width:100%; margin-top:4px;", text: "밀서 봉인 해제 및 열람",
               onclick: async () => {
                 const censored = censorTextOnce(lt.original_content);
-                await sb.from("secret_letters").update({ is_opened: true, censored_content: censored }).eq("id", lt.id);
+                try{await write('secret_letters','PATCH',{is_opened:true,censored_content:censored},'id=eq.'+lt.id);}catch(err){alert(err.message);return;}
                 await syncAllData();
               }
             }));
@@ -1087,7 +1052,7 @@ if (unreadCount > 0) {
   async function useCamo(c) {
     if (c.tickets <= 0) await updateCharField(c, { last_banner: "조달 티켓(1장)이 없습니다." });
     else if (Number(c.risk_mult) <= 0.5) await updateCharField(c, { last_banner: "이미 잠복위장 상태입니다." });
-    else await updateCharField(c, { tickets: c.tickets - 1, risk_mult: 0.5, last_banner: "[잠복위장 완료] 난입 확률 10%로 감소" });
+    else await updateCharField(c, { tickets: c.tickets - 1, risk_mult: 0.5, last_banner: "[잠복위장 완료] 난입 확률 12.5%로 감소" });
   }
   async function doSupply(c, route) {
     const info = SUPPLY_ROUTES[route]; const now = Date.now();
@@ -1204,7 +1169,10 @@ if (unreadCount > 0) {
     };
     const closeProf2 = () => { document.getElementById("modal-backdrop").style.display = "none"; document.getElementById("prof2-modal").style.display = "none"; };
     document.getElementById("btn-close-prof2").onclick = closeProf2;
-    document.getElementById("modal-backdrop").onclick = closeProf2;
+    document.getElementById("modal-backdrop").onclick = () => {
+      closeProf2();
+      ['dm-create-modal','letter-create-modal'].forEach(id=>document.getElementById(id).style.display='none');
+    };
 
     document.getElementById("btn-start-create-char").onclick = () => openCharForm("create");
     document.querySelectorAll(".drawer-item").forEach(btn => {
@@ -1215,7 +1183,7 @@ if (unreadCount > 0) {
     document.getElementById("btn-add-memo").onclick = async () => {
       const c = getCurChar(); const inp = document.getElementById("memo-comment-input"); const txt = inp.value.trim();
       if (!c || !txt) return;
-      inp.value = ""; await pushLogAndNotify(c, "직접 메모", txt);
+      await pushLogAndNotify(c,"직접 메모",txt);if(inp.value.trim()===txt)inp.value="";
     };
 
     document.getElementById("prof-photo-input").onchange = (e) => {
@@ -1237,6 +1205,7 @@ if (unreadCount > 0) {
     document.getElementById("btn-clear-photo").onclick = () => { state.tempPhoto = ""; showToast("[사진 제거됨]", "저장 버튼을 누르면 반영됩니다."); };
 
     document.getElementById("btn-save-prof").onclick = async () => {
+      if(!await ensureValidSession())return;
       const penName = document.getElementById("prof-penname").value.trim();
       const name = document.getElementById("prof-name").value.trim();
       const bio = document.getElementById("prof-bio").value.trim();
@@ -1257,8 +1226,7 @@ if (unreadCount > 0) {
         await sb.from("secret_memos").insert({ character_id: created.id, user_id: state.user.id, tag: "시스템", content: created.name + " 동지의 비밀 메모장이 개설되었습니다." });
       } else {
         const c = getCurChar(); if (!c) return;
-        const { error } = await sb.from("characters").update(payload).eq("id", c.id);
-        if (error) return alert("수정 오류: " + error.message);
+        await write('characters','PATCH',payload,'id=eq.'+c.id);
       }
       await syncAllData(); switchView("main");
     };
@@ -1266,7 +1234,7 @@ if (unreadCount > 0) {
 document.getElementById("btn-delete-char").onclick = async () => {
 const c = getCurChar(); if (!c) return;
 if (!confirm("정말로 [" + c.name + "] 캐릭터와 모든 비밀 메모를 영구 삭제하시겠습니까?")) return;
-await sb.from("characters").delete().eq("id", c.id);
+await write('characters','DELETE',undefined,'id=eq.'+c.id);
 state.currentCharId = null;
 showToast("[캐릭터 삭제 완료]", c.name + " 기록이 말소되었습니다.");
 await syncAllData(); switchView("main");
@@ -1301,24 +1269,25 @@ await syncAllData(); switchView("main");
       if (!c || !pendingDmTarget) return;
       const sceneBg = document.getElementById("dm-scene-input").value.trim();
       const title = c.name + " ↔ " + pendingDmTarget.name + " 밀담";
-      const { data: room } = await sb.from("chat_rooms").insert({
+      const { data: room, error: roomError } = await sb.from("chat_rooms").insert({
         room_type: "dm", title: title, char1_id: c.id, char2_id: pendingDmTarget.id,
         world_date: getWorldDateKST(), scene_bg: sceneBg
       }).select().single();
+      if(roomError)throw new Error(roomError.message);
       closeDmModal();
       if (room) { state.currentRoomId = room.id; switchView("chat"); await syncAllData(); }
     };
 
 
-    document.getElementById("btn-send-chat").onclick = async () => {
-      const c = getCurChar(); const inp = document.getElementById("chat-msg-input"); const txt = inp.value.trim();
-      const curRoom = state.rooms.find(r => r.id === state.currentRoomId);
-      if (!c || !curRoom || !txt) return;
-      inp.value = "";
-      await sb.from("chat_messages").insert({ room_id: curRoom.id, sender_char_id: c.id, sender_name: c.name, sender_photo: c.photo || "", content: txt });
-      await notifyEveryone(c.name, "채팅 · " + curRoom.title, txt, "chat", curRoom.id);
-      await recordActivity(c, 1);
-      await syncAllData();
+    document.getElementById("btn-send-chat").onclick=async()=>{
+      const c=getCurChar(),inp=document.getElementById('chat-msg-input'),txt=inp.value.trim();
+      if(!txt)return;
+      const room=state.rooms.find(r=>String(r.id)===String(state.currentRoomId));
+      if(!c||!room)throw new Error('캐릭터와 채팅방을 선택하세요.');
+      const sent=await write('chat_messages','POST',{room_id:room.id,sender_char_id:c.id,sender_name:c.name,sender_photo:c.photo||'',content:txt});
+      if(inp.value.trim()===txt)inp.value='';
+      try{await rpc('sd_notify_chat',{p_message:sent[0].id});}catch(err){showToast('[알림 전송 실패]','채팅은 저장되었습니다. '+err.message);}
+      await afterPost(c,null);
     };
 
 // 원고 게시판 작성 (필명 자동 표기 + 전체 알림함 발송 + 활동 1회 자동 연동)
@@ -1326,20 +1295,16 @@ document.getElementById("btn-toggle-ms-form").onclick = () => {
 const box = document.getElementById("ms-write-box");
 box.style.display = box.style.display === "none" ? "block" : "none";
 };
-        document.getElementById("btn-submit-ms").onclick = async () => {
-      const c = getCurChar();
-      if (!c) return alert("먼저 캐릭터를 선택하세요.");
-      const authorPen = c.pen_name || "무명 동지";
-      const title = document.getElementById("ms-title-input").value.trim();
-      const content = document.getElementById("ms-content-input").value.trim();
-      if (!title || !content) return alert("원고 제목과 내용을 입력하세요.");
-      await sb.from("manuscripts").insert({ user_id: state.user.id, pen_name: authorPen, title: title, content: content });
-      document.getElementById("ms-title-input").value = "";
-      document.getElementById("ms-content-input").value = "";
-      document.getElementById("ms-write-box").style.display = "none";
-      await notifyEveryone(authorPen, "새 원고 게재", "「" + title + "」 원고가 배포되었습니다.", "manuscript", "");
-      await recordActivity(c, 1);
-      await syncAllData();
+    document.getElementById('btn-submit-ms').onclick=async()=>{
+      const sess=await ensureValidSession();if(!sess)return;
+      const c=getCurChar();if(!c)throw new Error('캐릭터를 선택하세요.');
+      const titleEl=document.getElementById('ms-title-input'),bodyEl=document.getElementById('ms-content-input');
+      const title=titleEl.value.trim(),content=bodyEl.value.trim(),issueId=document.getElementById('ms-issue').value;
+      if(!title||!content||!issueId)throw new Error('월호·제목·내용을 입력하세요.');
+      await write('manuscripts','POST',{user_id:sess.user.id,character_id:c.id,pen_name:c.pen_name||'무명 동지',title,content,issue_id:issueId});
+      if(titleEl.value.trim()===title)titleEl.value='';if(bodyEl.value.trim()===content)bodyEl.value='';
+      if(!titleEl.value&&!bodyEl.value)document.getElementById('ms-write-box').style.display='none';
+      await afterPost(c,[c.pen_name||'무명 동지','새 원고 게재','「'+title+'」 원고가 배포되었습니다.','manuscript','']);
     };
 
     document.getElementById("btn-toggle-notice-form").onclick = () => {
@@ -1351,7 +1316,8 @@ box.style.display = box.style.display === "none" ? "block" : "none";
       const title = document.getElementById("notice-title-input").value.trim();
       const content = document.getElementById("notice-content-input").value.trim();
       if (!title || !content) return alert("제목과 내용을 입력하세요.");
-      await sb.from("notices").insert({ author_id: state.user.id, title: title, content: content });
+      if(!state.isAdmin)throw new Error('운영진만 공지를 게시할 수 있습니다.');
+      await write('notices','POST',{author_id:state.user.id,title,content});
       document.getElementById("notice-title-input").value = "";
       document.getElementById("notice-content-input").value = "";
       document.getElementById("notice-write-box").style.display = "none";
@@ -1429,10 +1395,10 @@ box.style.display = box.style.display === "none" ? "block" : "none";
     if ("Notification" in window && Notification.permission === "granted") {
       if (navigator.serviceWorker && navigator.serviceWorker.controller) {
         navigator.serviceWorker.ready.then(reg => {
-          reg.showNotification(title, { body: body, icon: "icon-192.png", badge: "icon-192.png" });
-        });
+          return reg.showNotification(title, { body: body, icon: "icon-192.png", badge: "icon-192.png" });
+        }).catch(console.warn);
       } else {
-        new Notification(title, { body: body, icon: "icon-192.png" });
+        try{new Notification(title, { body: body, icon: "icon-192.png" });}catch(err){console.warn(err);}
       }
     }
   }
@@ -1475,54 +1441,340 @@ box.style.display = box.style.display === "none" ? "block" : "none";
     document.head.appendChild(el("style", { text: posterCss }));
   }
 
-  injectStyles();
-  injectMoreStyles();
-  injectPosterTheme();
-  buildUI();
-  bindEvents();
-  
-async function ensureValidSession() {
-  if (!currentSession) return null;
 
-  const nowInSec = Math.floor(Date.now() / 1000);
-  if (currentSession.expires_at && currentSession.expires_at - 60 > nowInSec) {
-    return currentSession;
+  // Monthly publishing module. SQL: 01_install.sql.
+  let pub={issues:[],notes:[],readers:[],readerLetters:[],replies:[],error:null};
+  let lastUnread=-1;
+  let issueFilter='all',shelfFilter='',letterFilter='all';
+  const issueOrders=new Map();
+  let modalBusy=false;
+  const $=id=>document.getElementById(id);
+  const same=(a,b)=>String(a)===String(b);
+  function issueLabel(i){return `${i.issue_year}년 ${i.issue_month}월호 · ${i.title}`;}
+  function issueFor(m){return pub.issues.find(i=>i.id===m.issue_id);}
+  function editorialOpen(i){return !!i&&i.status==='draft'&&Date.now()>Date.parse(i.submission_deadline)&&Date.now()<=Date.parse(i.edit_deadline);}
+  function issuePhase(i){return i.status==='published'?'발행 완료':Date.now()<=Date.parse(i.submission_deadline)?'원고 접수':editorialOpen(i)?'편집 기간':'발행 대기';}
+  function when(v){return new Date(v).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false})+' KST';}
+  function textBlock(text){return el('div',{text:text||'',style:'white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;margin:8px 0;'});}
+  function button(text,action,style='btn btn-dark'){
+    const b=el('button',{className:style,text});
+    let busy=false;
+    b.onclick=async()=>{if(busy)return;busy=true;b.disabled=true;try{await action();}catch(err){console.error(err);alert(err.message);}finally{busy=false;b.disabled=false;}};
+    return b;
   }
-
-  if (currentSession.refresh_token) {
-    try {
-      const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-        method: "POST",
-        headers: {
-          "apikey": SUPABASE_ANON_KEY,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ refresh_token: currentSession.refresh_token })
+  function card(title,children=[]){return el('div',{className:'card'},[el('h3',{text:title,style:'font-size:15px;margin-bottom:8px;'}),...children]);}
+  function selectNode(options,value=''){
+    const node=el('select');options.forEach(([v,t])=>node.appendChild(el('option',{value:v,text:t,selected:same(v,value)})));return node;
+  }
+  function field(label,value='',type='text'){
+    const n=type==='textarea'?el('textarea',{value,style:'min-height:110px;'}):el('input',{type,value});
+    return {node:el('div',null,[el('label',{className:'field-lbl',text:label}),n]),input:n};
+  }
+  function selectField(label,node){return el('div',null,[el('label',{className:'field-lbl',text:label}),node]);}
+  function openDialog(title,children,save,saveLabel='저장'){
+    if(modalBusy)return;
+    const d=$('sd-dialog');if(d.open)d.close();d.textContent='';
+    const error=el('p',{style:'color:#991b1b;white-space:pre-wrap;',role:'alert'});
+    const cancel=button('닫기',()=>d.close());
+    const buttons=el('div',{className:'btn-row'},[cancel]);
+    if(save)buttons.prepend(button(saveLabel,async()=>{
+      modalBusy=true;cancel.disabled=true;error.textContent='';
+      try{await save();d.close();await syncAllData();}catch(err){error.textContent=err.message;}
+      finally{modalBusy=false;cancel.disabled=false;}
+    },'btn btn-red'));
+    d.append(el('h2',{text:title,style:'font-size:18px;margin-bottom:12px;'}),...children,error,buttons);
+    d.showModal();
+  }
+  async function afterPost(c,args){
+    await syncAllData();if(args)await notifyEveryone(...args);
+    if(c)try{await recordActivity(c,1);}catch(err){showToast('[활동 반영 실패]','본문은 저장되었습니다. '+err.message);}
+    await syncAllData();
+  }
+  function ownContent(table,row){
+    if(!state.user)return false;
+    if(table==='chat_messages')return state.myChars.some(c=>same(c.id,row.sender_char_id));
+    if(table==='manuscripts')return row.user_id===state.user.id;
+    if(table==='notices'||table==='sd_reader_letters')return state.isAdmin;
+    return row.user_id===state.user.id;
+  }
+  function contentEditButton(table,row){
+    if(!ownContent(table,row))return null;
+    return button('수정',()=>{
+      const title=('title' in row)?field('제목',row.title):null;
+      const content=field('내용',row.content,'textarea');
+      openDialog('게시 내용 수정',[...(title?[title.node]:[]),content.node,textBlock('수정으로 활동 횟수가 추가되거나 전체 알림이 다시 발송되지 않습니다.')],async()=>{
+        if(!await ensureValidSession())throw new Error('다시 로그인해 주세요.');
+        if(!ownContent(table,row))throw new Error('수정 권한이 없습니다.');
+        const body={content:content.input.value.trim()};if(title)body.title=title.input.value.trim();
+        if(!body.content||(title&&!body.title))throw new Error('제목과 내용을 확인하세요.');
+        await write(table,'PATCH',body,'id=eq.'+row.id);
       });
-
-      if (res.ok) {
-        const newSession = await res.json();
-        saveSession(newSession);
-        state.user = newSession.user; // ★ 갱신된 유저 정보도 state에 반영
-        return newSession;
+    });
+  }
+  function noteView(notes,interactiveMs=null){
+    const root=el('div');
+    const top=notes.filter(n=>!n.parent_id);
+    const show=n=>{
+      const box=el('div',{style:'border-left:2px solid #8C1D18;padding:6px 10px;margin:6px 0;background:#ede8dc;'},[
+        el('div',{text:`${n.pen_name} · ${{question:'질문',opinion:'이견',suggestion:'제안',answer:'저자 답변'}[n.note_type]||n.note_type}`,style:'font-size:12px;'}),textBlock(n.content)
+      ]);
+      if(interactiveMs&&editorialOpen(issueFor(interactiveMs))){
+        const edit=contentEditButton('sd_editorial_notes',n);if(edit)box.append(edit);
+        if(!n.parent_id&&interactiveMs.user_id===state.user?.id)box.append(button('저자 답변',()=>noteForm(interactiveMs,n)));
       }
-    } catch (e) {
-      console.error("세션 갱신 실패:", e);
+      return box;
+    };
+    top.forEach(n=>{const box=show(n);notes.filter(a=>a.parent_id===n.id).forEach(a=>{const sub=show(a);sub.style.marginLeft='16px';box.append(sub);});root.append(box);});
+    if(!notes.length)root.append(textBlock('수록된 편집 쪽지가 없습니다.'));
+    return root;
+  }
+  function noteForm(m,parent=null){
+    const c=getCurChar();if(!c)throw new Error('캐릭터를 선택하세요.');
+    const type=selectNode([['question','질문'],['opinion','이견'],['suggestion','제안']]);
+    const body=field(parent?'저자 답변':'편집 쪽지','','textarea');
+    openDialog(parent?'저자 답변':'편집 쪽지 작성',[
+      textBlock('이 쪽지와 저자 답변은 다른 참여자가 읽을 수 있으며, 발행본에도 함께 수록됩니다.'),
+      ...(!parent?[selectField('종류',type)]:[]),body.node
+    ],async()=>{
+      if(!body.input.value.trim())throw new Error('내용을 입력하세요.');
+      await write('sd_editorial_notes','POST',{manuscript_id:m.id,user_id:state.user.id,character_id:c.id,pen_name:c.pen_name||c.name,note_type:parent?'answer':type.value,parent_id:parent?.id||null,content:body.input.value.trim()});
+    });
+  }
+  function responseForm(m){
+    const list=state.manuscripts.filter(x=>x.user_id===state.user.id&&x.issue_id===m.issue_id&&x.id!==m.id);
+    if(!list.length)throw new Error('같은 호에 먼저 제출한 본인 원고가 필요합니다. 새 원고 제출이 아니라 기존 원고를 연결하는 기능입니다.');
+    const pick=selectNode(list.map(x=>[x.id,x.title]));
+    openDialog('응답 원고 연결',[textBlock('선택한 원고가 「'+m.title+'」에 대한 응답이 됩니다. 원고는 목차에 한 번만 수록됩니다.'),selectField('응답으로 연결할 내 원고',pick)],async()=>{
+      await write('manuscripts','PATCH',{response_to:m.id},'id=eq.'+pick.value);
+    });
+  }
+  function assignForm(m){
+    const options=[['','미배정'],...pub.issues.filter(i=>i.status==='draft').map(i=>[i.id,issueLabel(i)])];
+    const pick=selectNode(options,m.issue_id||'');
+    const author=selectNode([['','캐릭터 미지정'],...state.allChars.filter(c=>c.user_id===m.user_id).map(c=>[c.id,c.name])],m.character_id||'');
+    openDialog('기존 원고 월호 배정',[textBlock('쪽지나 응답 원고가 연결된 글은 다른 호로 옮길 수 없습니다. 기존 작성 날짜로 월호를 자동 추정하지 않습니다.'),selectField('대상 월호',pick),selectField('원고 작성 캐릭터 — 해당 계정 소유 캐릭터만',author)],async()=>{
+      await write('manuscripts','PATCH',{issue_id:pick.value||null,character_id:author.value||null},'id=eq.'+m.id);
+    });
+  }
+  function manuscriptCard(m){
+    const i=issueFor(m),parent=state.manuscripts.find(x=>x.id===m.response_to);
+    const content=el('details',null,[el('summary',{text:'원고 본문 펼치기',style:'cursor:pointer;'}),textBlock(m.content)]);
+    const details=el('details',null,[el('summary',{text:'편집 쪽지와 답변',style:'cursor:pointer;'}),noteView(pub.notes.filter(n=>n.manuscript_id===m.id),m)]);
+    const box=card(m.title,[textBlock(m.pen_name+' · '+(i?issueLabel(i)+' / '+issuePhase(i):'월호 미배정')),content]);
+    const edit=contentEditButton('manuscripts',m);if(edit)box.append(edit);
+    if(state.isAdmin&&(!i||i.status==='draft'))box.append(button('월호 배정',()=>assignForm(m)));
+    if(parent)box.append(textBlock('응답 대상: '+parent.title));
+    state.manuscripts.filter(x=>x.response_to===m.id).forEach(x=>box.append(textBlock('연결된 응답 원고: '+x.title+' — '+x.pen_name)));
+    box.append(details);
+    if(editorialOpen(i)){
+      box.append(button('편집 쪽지',()=>noteForm(m)),button('내 원고를 응답으로 연결',()=>responseForm(m)));
+      if(m.response_to&&m.user_id===state.user.id)box.append(button('응답 연결 해제',async()=>{await write('manuscripts','PATCH',{response_to:null},'id=eq.'+m.id);await syncAllData();}));
+    }
+    if(i?.status==='published')box.append(button('수록된 발행호 보기',()=>{shelfFilter=i.id;switchView('issues');renderPublishing();}));
+    return box;
+  }
+  function renderAll(){
+    if(!state.user)return;
+    renderLegacy();renderPublishing();
+  }
+  function updateIssueSelector(){
+    const node=$('ms-issue'),old=node.value;
+    node.textContent='';node.append(el('option',{value:'',text:'월호를 선택하세요'}));
+    pub.issues.filter(i=>i.status==='draft'&&(Date.now()<=Date.parse(i.submission_deadline)||state.isAdmin)).forEach(i=>node.append(el('option',{value:i.id,text:issueLabel(i)})));
+    node.value=[...node.options].some(o=>o.value===old)?old:'';
+  }
+  function renderPublishing(){
+    if(!$('sd-issues-page'))return;
+    updateIssueSelector();
+    const area=$('ms-list');area.textContent='';
+    if(pub.error)area.append(card('월간 시스템 연결 오류',[textBlock('설치 SQL 실행 여부를 확인하세요. '+pub.error)]));
+    const filter=selectNode([['all','모든 원고'],['unassigned','월호 미배정'],...pub.issues.map(i=>[i.id,issueLabel(i)])],issueFilter);
+    filter.onchange=()=>{issueFilter=filter.value;renderPublishing();};area.append(selectField('월호별 보기',filter));
+    const rows=state.manuscripts.filter(m=>issueFilter==='all'||(issueFilter==='unassigned'?!m.issue_id:m.issue_id===issueFilter));
+    rows.forEach(m=>area.append(manuscriptCard(m)));if(!rows.length)area.append(textBlock('표시할 원고가 없습니다.'));
+    renderShelf();renderLetters();
+  }
+  function orderedManuscripts(i){
+    const ms=state.manuscripts.filter(m=>m.issue_id===i.id);
+    const stored=issueOrders.get(i.id)||[];
+    const ids=[...stored.filter(id=>ms.some(m=>m.id===id)),...ms.filter(m=>!stored.includes(m.id)).map(m=>m.id)];
+    issueOrders.set(i.id,ids);return ids.map(id=>ms.find(m=>m.id===id));
+  }
+  function snapshotPreview(i){return {...i,manuscripts:orderedManuscripts(i).map(m=>({...m,notes:pub.notes.filter(n=>n.manuscript_id===m.id)}))};}
+  function editionContents(data){
+    const box=el('div'),ms=data.manuscripts||[];
+    box.append(textBlock(data.introduction),el('h3',{text:'목차'}));
+    const toc=el('ol',{style:'padding-left:24px;margin:10px 0;'});
+    ms.forEach(m=>toc.append(el('li',{text:m.title+' — '+m.pen_name})));box.append(toc);
+    ms.forEach(m=>{
+      const article=el('article',{style:'border-top:2px solid #8C1D18;margin-top:20px;padding-top:12px;'},[
+        el('h3',{text:m.title}),textBlock('필명: '+m.pen_name),textBlock(m.content)
+      ]);
+      if(m.response_to){const p=ms.find(x=>x.id===m.response_to);article.append(textBlock('응답 대상: '+(p?.title||'연결된 원고')));}
+      article.append(el('h4',{text:'편집 쪽지와 저자 답변'}),noteView(m.notes||[]));
+      ms.filter(x=>x.response_to===m.id).forEach(x=>article.append(el('details',null,[el('summary',{text:'응답 원고: '+x.title+' — '+x.pen_name}),textBlock(x.content)])));
+      box.append(article);
+    });
+    box.append(el('h3',{text:'이번 호의 기록',style:'margin-top:20px;'}),textBlock(data.monthly_record||'별도 기록 없음'));
+    return box;
+  }
+  function renderShelf(){
+    const root=$('sd-issues-page');root.textContent='';
+    root.append(el('h2',{text:'발행호 서가'}));
+    if(state.isAdmin)root.append(button('월호 만들기',()=>issueForm()));
+    const issues=pub.issues.filter(i=>state.isAdmin||i.status==='published');
+    if(!issues.length){root.append(textBlock('아직 발행된 호가 없습니다.'));return;}
+    if(!issues.some(i=>i.id===shelfFilter))shelfFilter=issues[0].id;
+    const pick=selectNode(issues.map(i=>[i.id,issueLabel(i)+' / '+issuePhase(i)]),shelfFilter);
+    pick.onchange=()=>{shelfFilter=pick.value;renderShelf();};root.append(pick);
+    const i=issues.find(x=>x.id===shelfFilter);
+    root.append(textBlock('원고 마감: '+when(i.submission_deadline)+'\n편집 마감: '+when(i.edit_deadline)));
+    if(i.status==='published'){
+      root.append(textBlock('발행: '+when(i.published_at)+' · 본문과 편집 기록은 발행 당시 판본입니다.'),editionContents(i.snapshot));
+      root.append(el('h3',{text:'독자의 편지',style:'margin-top:20px;'}));
+      const letters=pub.readerLetters.filter(l=>l.issue_id===i.id);
+      letters.forEach(l=>root.append(letterCard(l)));if(!letters.length)root.append(textBlock('아직 도착한 편지가 없습니다.'));
+    } else if(state.isAdmin){
+      root.append(button('월호 설정·기록 수정',()=>issueForm(i)),textBlock('모든 배정 원고를 빠짐없이 수록합니다. 화살표로 목차 순서를 바꾼 뒤 미리보기에서 발행하세요.'));
+      const ms=orderedManuscripts(i);
+      const submitted=new Set(ms.map(m=>m.character_id).filter(Boolean));
+      const missing=state.allChars.filter(c=>!submitted.has(c.id));
+      root.append(textBlock('원고 '+ms.length+'편 · 작성 캐릭터 지정 '+submitted.size+'명 / 현재 등록 '+state.allChars.length+'명'+(missing.length?'\n미제출 또는 캐릭터 미지정: '+missing.map(c=>c.name).join(', '):'\n현재 등록 캐릭터 전원 제출')));
+      ms.forEach((m,index)=>root.append(card(`${index+1}. ${m.title} — ${m.pen_name}`,[
+        button('위로',()=>{if(index){const ids=issueOrders.get(i.id);[ids[index-1],ids[index]]=[ids[index],ids[index-1]];renderShelf();}}),
+        button('아래로',()=>{const ids=issueOrders.get(i.id);if(index<ids.length-1){[ids[index],ids[index+1]]=[ids[index+1],ids[index]];renderShelf();}})
+      ])));
+      root.append(button('발행 미리보기',()=>{
+        const preview=snapshotPreview(i);
+        openDialog('배포판 미리보기 · '+issueLabel(i),[textBlock('발행하면 이 시점의 원고와 편집 기록이 고정됩니다. 발행 확정은 편집 마감 이후에 가능합니다.'),editionContents(preview)],async()=>{
+          if(!confirm('이 호를 발행할까요? 발행 후 일반 화면에서는 판본을 변경할 수 없습니다.'))throw new Error('발행을 취소했습니다.');
+          const latest=await api('manuscripts?select=*&issue_id=eq.'+i.id);
+          const before=orderedManuscripts(i);
+          if(latest.length!==before.length||latest.some(m=>!before.some(x=>x.id===m.id&&x.title===m.title&&x.content===m.content&&x.pen_name===m.pen_name&&x.response_to===m.response_to)))throw new Error('미리보기 이후 원고가 바뀌었습니다. 창을 닫고 새로고침한 뒤 다시 확인하세요.');
+          await rpc('sd_publish_issue',{p_issue:i.id,p_order:before.map(m=>m.id)});
+        },'발행 확정');
+      },'btn btn-red'));
     }
   }
-
-  saveSession(null);
-  state.user = null;
-  return null;
-}
-
-
-  if (state.user) {
-    document.getElementById("view-auth").style.display = "none";
-    document.getElementById("app-shell").style.display = "block";
-    syncAllData();
-  } else {
-    document.getElementById("view-auth").style.display = "flex";
-    document.getElementById("app-shell").style.display = "none";
+  function kstLocal(v){return new Date(Date.parse(v)+9*3600000).toISOString().slice(0,16);}
+  function toISO(v){if(!v)throw new Error('날짜와 시각을 입력하세요.');const d=new Date(v+':00+09:00');if(!Number.isFinite(d.getTime()))throw new Error('날짜가 올바르지 않습니다.');return d.toISOString();}
+  function defaultDeadlines(year,month){
+    const actual=Number(year)+60,m=Number(month);
+    return {submission:new Date(Date.UTC(actual,m,1)-9*3600000-1).toISOString(),editing:new Date(Date.UTC(actual,m,8)-9*3600000-1).toISOString()};
   }
+  function issueForm(i=null){
+    const now=new Date(Date.now()+9*3600000),y=field('세계관 연도',i?.issue_year||now.getUTCFullYear()-60,'number'),m=field('월',i?.issue_month||now.getUTCMonth()+1,'number');
+    const defaults=defaultDeadlines(y.input.value,m.input.value);
+    const title=field('호 제목',i?.title||''),intro=field('호 소개',i?.introduction||'','textarea'),record=field('이번 호의 기록',i?.monthly_record||'','textarea');
+    const sub=field('원고 마감 — 실제 달력, KST',kstLocal(i?.submission_deadline||defaults.submission),'datetime-local');
+    const edit=field('편집 마감 — 실제 달력, KST',kstLocal(i?.edit_deadline||defaults.editing),'datetime-local');
+    if(i){y.input.disabled=true;m.input.disabled=true;}
+    const auto=button('월말 마감·다음 달 7일 편집 마감 자동 입력',()=>{const d=defaultDeadlines(y.input.value,m.input.value);sub.input.value=kstLocal(d.submission);edit.input.value=kstLocal(d.editing);});
+    openDialog(i?'월호 설정':'월호 만들기',[y.node,m.node,title.node,intro.node,record.node,auto,textBlock('현재 세계관 날짜 규칙은 실제 연도 -60년입니다. 일정 입력은 실제 달력의 한국 시간입니다.'),sub.node,edit.node],async()=>{
+      const body={title:title.input.value.trim(),introduction:intro.input.value,monthly_record:record.input.value,submission_deadline:new Date(Date.parse(toISO(sub.input.value))+59999).toISOString(),edit_deadline:new Date(Date.parse(toISO(edit.input.value))+59999).toISOString()};
+      if(!i){body.issue_year=Number(y.input.value);body.issue_month=Number(m.input.value);}
+      if(!body.title)throw new Error('호 제목을 입력하세요.');
+      if(Date.parse(body.edit_deadline)<=Date.parse(body.submission_deadline))throw new Error('편집 마감은 원고 마감 이후여야 합니다.');
+      await write('sd_issues',i?'PATCH':'POST',body,i?'id=eq.'+i.id:'');
+    });
+  }
+  function letterCard(l){
+    const reader=pub.readers.find(r=>r.id===l.reader_id),i=pub.issues.find(x=>x.id===l.issue_id),m=state.manuscripts.find(x=>x.id===l.manuscript_id);
+    const scheduled=Date.parse(l.release_at)>Date.now();
+    const box=card(l.title,[textBlock('발신: '+(reader?.display_name||'독자')+'\n'+(i?issueLabel(i):'')+(m?' · 「'+m.title+'」':'')+'\n'+(scheduled?'예약 공개: ':'도착: ')+when(l.release_at)),textBlock(l.content)]);
+    if(reader?.public_bio)box.append(el('small',{text:reader.public_bio}));
+    if(state.isAdmin)box.append(button('회신 수정·예약 변경',()=>letterForm(l)));
+    const replies=pub.replies.filter(r=>r.letter_id===l.id);
+    replies.forEach(r=>{
+      const block=card('답신 · '+r.pen_name,[textBlock(r.content)]),edit=contentEditButton('sd_letter_replies',r);if(edit)block.append(edit);box.append(block);
+    });
+    if(!scheduled)box.append(button('답신 쓰기',()=>{
+      const c=getCurChar();if(!c)throw new Error('캐릭터를 선택하세요.');
+      const body=field('답신 내용','','textarea');
+      openDialog('독자에게 답신',[textBlock('이 답신은 해당 호와 편지 아래에 공개됩니다. 답신은 선택 참여이며 활동 보상은 중복 지급하지 않습니다.'),body.node],async()=>{
+        await write('sd_letter_replies','POST',{letter_id:l.id,user_id:state.user.id,character_id:c.id,pen_name:c.pen_name||c.name,content:body.input.value.trim()});
+      });
+    }));
+    return box;
+  }
+  function renderLetters(){
+    const root=$('sd-reader-page');root.textContent='';root.append(el('h2',{text:'독자의 편지'}));
+    root.append(textBlock('공개 시각은 KST로 표시합니다. 예약 편지는 운영진에게만 미리 보이며, 일반 참여자는 공개 후 다음 화면 갱신부터 읽을 수 있습니다.'));
+    if(state.isAdmin)root.append(button('독자 등록',()=>readerForm()),button('독자 명부 관리',()=>readerManagement()),button('독자 회신 작성·예약',()=>letterForm()));
+    const pick=selectNode([['all','모든 호'],...pub.issues.map(i=>[i.id,issueLabel(i)])],letterFilter);
+    pick.onchange=()=>{letterFilter=pick.value;renderLetters();};root.append(pick);
+    const rows=pub.readerLetters.filter(l=>letterFilter==='all'||l.issue_id===letterFilter);
+    rows.forEach(l=>root.append(letterCard(l)));if(!rows.length)root.append(textBlock('아직 도착한 편지가 없습니다.'));
+  }
+  function readerManagement(){
+    openDialog('독자 명부',pub.readers.map(r=>card(r.display_name,[textBlock(r.public_bio),button('독자 설정 수정',()=>readerForm(r))])));
+  }
+  async function readerForm(r=null){
+    let privateText='';
+    if(r){const rows=await api('sd_reader_private?select=notes&reader_id=eq.'+r.id);privateText=rows[0]?.notes||'';}
+    const name=field('독자 표시명',r?.display_name||''),bio=field('공개 소개',r?.public_bio||'','textarea'),notes=field('운영진 전용 설정·말투·관심사',privateText,'textarea');
+    let savedId=r?.id||null;
+    openDialog('독자 설정',[name.node,bio.node,notes.node],async()=>{
+      const body={display_name:name.input.value.trim(),public_bio:bio.input.value};
+      if(!body.display_name)throw new Error('독자 표시명을 입력하세요.');
+      const rows=await write('sd_readers',savedId?'PATCH':'POST',body,savedId?'id=eq.'+savedId:'');savedId=rows[0].id;
+      await api('sd_reader_private?on_conflict=reader_id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=representation'},body:JSON.stringify({reader_id:savedId,notes:notes.input.value})});
+    });
+  }
+  function letterForm(l=null){
+    const issues=pub.issues.filter(i=>i.status==='published');
+    if(!issues.length)throw new Error('먼저 발행한 호가 있어야 합니다.');
+    if(!pub.readers.length)throw new Error('먼저 독자를 등록하세요.');
+    const issue=selectNode(issues.map(i=>[i.id,issueLabel(i)]),l?.issue_id||issues[0].id);
+    const manuscript=selectNode([]),reader=selectNode(pub.readers.map(r=>[r.id,r.display_name]),l?.reader_id||pub.readers[0].id);
+    const setMs=()=>{manuscript.textContent='';manuscript.append(el('option',{value:'',text:'호 전체에 대한 편지'}));state.manuscripts.filter(m=>m.issue_id===issue.value).forEach(m=>manuscript.append(el('option',{value:m.id,text:m.title})));};
+    setMs();manuscript.value=l?.manuscript_id||'';issue.onchange=setMs;
+    const title=field('편지 제목',l?.title||''),content=field('편지 내용',l?.content||'','textarea');
+    const release=field('공개 시각 — 실제 달력, KST',kstLocal(l?.release_at||new Date(Date.now()+3600000).toISOString()),'datetime-local');
+    const defaultTime=button('선택한 호의 다음 달 15일 20시로 설정',()=>{const i=issues.find(x=>x.id===issue.value);release.input.value=kstLocal(new Date(Date.UTC(i.issue_year+60,i.issue_month,15,11)).toISOString());});
+    openDialog('독자 회신 작성·예약',[
+      selectField('대상 호',issue),selectField('대상 원고',manuscript),selectField('발신 독자',reader),title.node,content.node,defaultTime,release.node,
+      textBlock('실제 작성 운영진 계정은 기록되지만 화면의 발신자는 선택한 독자로 표시됩니다. 예약은 본문 공개이며 오프라인 푸시는 포함하지 않습니다.')
+    ],async()=>{
+      const body={issue_id:issue.value,manuscript_id:manuscript.value||null,reader_id:reader.value,title:title.input.value.trim(),content:content.input.value.trim(),release_at:toISO(release.input.value)};
+      if(!body.title||!body.content)throw new Error('제목과 내용을 입력하세요.');
+      await write('sd_reader_letters',l?'PATCH':'POST',body,l?'id=eq.'+l.id:'');
+    });
+  }
+  function installPublishingUI(){
+    document.head.append(el('style',{text:'dialog::backdrop{background:rgba(0,0,0,.7)} #sd-dialog{margin:auto;width:calc(100% - 24px);max-width:720px;max-height:88vh;overflow:auto;padding:18px;background:#F6F3EB;color:#181818;border:2px solid #8C1D18} .card .btn{margin:3px} summary{padding:6px 0}'}));
+    const modal=el('dialog',{id:'sd-dialog'});modal.addEventListener('cancel',e=>{if(modalBusy)e.preventDefault();});document.body.append(modal);
+    const container=$('view-main').parentElement;
+    container.append(el('section',{id:'view-issues',className:'view-page'},el('div',{id:'sd-issues-page'})),el('section',{id:'view-readers',className:'view-page'},el('div',{id:'sd-reader-page'})));
+    const drawer=$('side-drawer');
+    [['issues','발행호 서가'],['readers','독자의 편지']].forEach(([view,label])=>{const b=button(label,()=>{switchView(view);renderPublishing();},'drawer-item');b.dataset.view=view;drawer.insertBefore(b,$('btn-logout'));});
+    const select=selectNode([]);select.id='ms-issue';$('ms-write-box').insertBefore(selectField('수록 월호',select),$('ms-title-input'));
+    $('ms-write-box').insertBefore(textBlock('편집 기간에는 기존 원고를 응답으로 연결할 수 있습니다. 편집 쪽지는 발행본에 함께 수록됩니다.'),$('ms-title-input'));
+  }
+  function guardButtons(){
+    ['btn-login','btn-signup','btn-save-prof','btn-delete-char','btn-send-chat','btn-submit-ms','btn-submit-notice','btn-confirm-dm','btn-confirm-letter','btn-add-memo','btn-read-all'].forEach(id=>{
+      const b=$(id),fn=b.onclick;let busy=false;
+      b.onclick=async e=>{if(busy)return;busy=true;b.disabled=true;try{await fn.call(b,e);}catch(err){console.error(err);alert('처리 실패: '+err.message);}finally{busy=false;b.disabled=false;}};
+    });
+  }
+
+  injectStyles();injectMoreStyles();injectPosterTheme();buildUI();bindEvents();installPublishingUI();guardButtons();
+  if(currentSession&&!localStorage.getItem(ACTIVE_KEY))localStorage.setItem(ACTIVE_KEY,String(Date.now()));
+  ['pointerdown','keydown','touchstart','wheel'].forEach(t=>document.addEventListener(t,noteActivity,{passive:true,capture:true}));
+  let resuming=null;
+  function resumeApp(){
+    if(resuming)return resuming;
+    resuming=(async()=>{
+      try{
+        const sess=await ensureValidSession();if(!sess)return;
+        noteActivity();$('view-auth').style.display='none';$('app-shell').style.display='block';await syncAllData();
+      }catch(err){if(currentSession){$('view-auth').style.display='none';$('app-shell').style.display='block';}showToast('[연결 오류]','로그인 정보를 유지했습니다. '+err.message);}
+    })().finally(()=>resuming=null);return resuming;
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)resumeApp();});
+  window.addEventListener('online',resumeApp);window.addEventListener('pageshow',resumeApp);
+  window.addEventListener('storage',e=>{if(e.key===SESSION_KEY){const latest=storedSession();if(!latest)expireSession();else if(latest.user?.id!==state.user?.id)location.reload();else currentSession=latest;}});
+  setInterval(()=>{if(currentSession&&idleExpired())expireSession();},60000);
+  setInterval(()=>{if(!document.hidden&&state.user&&!syncing&&!$('sd-dialog').open)syncAllData();},20000);
+  await resumeApp();
 })();
