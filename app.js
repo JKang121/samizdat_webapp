@@ -608,6 +608,11 @@ function getWorldYearKST() {
     const myCharName = currentChar ? currentChar.char_name : "";
     
     const { data: notis } = await sb.from("notifications").select("*").eq("user_id", state.user.id).order("created_at", { ascending: false });
+    
+    console.log("1. 알림 조회 에러:", notiError);
+    console.log("2. 필터 전 전체 알림 개수:", notis?.length, notis);
+    console.log("3. 내 캐릭터 이름:", myCharName);
+
     state.notifications = (notis || []).filter(n => n.sender_name !== myCharName);
     //state.notifications = notis || [];
         const { data: letters } = await sb.from("secret_letters").select("*").order("deliver_at", { ascending: false });
