@@ -630,7 +630,7 @@ const { data: notis } = await sb
 // 3. 필터링 적용
 state.notifications = (notis || []).filter(n => {
   // 조건 A: 보낸 사람(user_id)이 내 계정이면 무조건 제외! (본캐가 보낸 게 부캐에 오는 것도 차단)
-  // if (n.user_id === state.user.id) return false;
+  if (n.user_id === state.user.id) return false;
 
   // 조건 B: 채팅방 알림(target_view === "chat")인 경우, 현재 선택된 내 캐릭터가 속한 방(target_id)의 알림만 허용!
   if (n.target_view === "chat" && n.target_id) {
