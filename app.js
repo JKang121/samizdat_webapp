@@ -617,22 +617,19 @@ function getWorldYearKST() {
     const { data: notices } = await sb.from("notices").select("*").order("created_at", { ascending: false });
     state.notices = notices || [];
     
-      // 1. DB에서 내 계정 알림 불러오기 
+          // 1. DB에서 내 계정 알림 불러오기
     const { data: notis } = await sb
       .from("notifications")
       .select("*")
       .eq("user_id", state.user.id)
       .order("created_at", { ascending: false });
 
-    // 2. 내 계정의 모든 캐릭터 이름 목록
-    const myCharNames = (state.myChars || [])
-      .map(c => String(c.char_name || c.name || "").trim())
-      .filter(Boolean);
+    // 2. ★ 현재 접속(선택) 중인 내 캐릭터 1개만 찾기! (본캐·부캐 서로 주고받는 알림은 살리기 위함)
+    const activeChar = (state.myChars || []).find(c => String(c.id) === String(state.currentCharId)) || (state.myChars && state.myChars[0]);
+    const activeCharId = activeChar ? activeChar.id : null;
+    const myCharName = activeChar ? String(activeChar.char_name || activeChar.name || "").trim() : "";
 
-    // 3. 현재 선택된 캐릭터 ID 확보
-    const activeCharId = state.currentCharId || (state.myChars && state.myChars[0] ? state.myChars[0].id : null);
-
-    // 4. 현재 캐릭터가 속한 방 ID 목록
+    // 3. 현재 접속 캐릭터가 속한 방 ID 목록
     const myActiveRoomIds = (state.rooms || [])
       .filter(r => {
         if (!activeCharId) return true;
@@ -641,13 +638,13 @@ function getWorldYearKST() {
       })
       .map(r => String(r.id));
 
-    // 5. 필터링 적용
+    // 4. 필터링 적용
     state.notifications = (notis || []).filter(n => {
-      // [조건 A] 내가 보낸 알림 제외
+      // [조건 A] 지금 접속한 '내 현재 캐릭터(myCharName)'가 직접 보낸 알림만 제외!
       const sender = String(n.sender_name || n.char_name || "").trim();
-      if (sender && myCharNames.includes(sender)) return false;
+      if (sender && myCharName && sender === myCharName) return false;
 
-      // [조건 B] 채팅방 알림인 경우, 현재 캐릭터가 속한 방(target_id)만 표시
+      // [조건 B] 채팅방 알림인 경우, 현재 접속 캐릭터가 속한 방(target_id)의 알림만 표시
       if (n.target_view === "chat" && n.target_id) {
         return myActiveRoomIds.includes(String(n.target_id));
       }
