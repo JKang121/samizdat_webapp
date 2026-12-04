@@ -641,7 +641,7 @@ const { data: notis } = await sb
 
 // 3. 필터링 (보낸 사람 이름이 내 캐릭터 이름과 같으면 제외)
 state.notifications = (notis || []).filter(n => {
-  const sender = n.sender_name ? String(n.sender_name).trim() : "";
+  const sender = n.char_name ? String(n.char_name).trim() : "";
   if (!sender || !myCharName) return true;
   return sender !== myCharName;
 });
